@@ -1,0 +1,90 @@
+cmake_minimum_required(VERSION 3.15)
+
+project(FunshiEngineAssets VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Detecta si se esta compilando embebido dentro de otro repo (CLI / Motor).
+set(_funshi_assets_es_raiz OFF)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(_funshi_assets_es_raiz ON)
+endif()
+
+option(FUNSHI_ASSETS_BUILD_CLI "Compilar el binario CLI standalone de generacion de assets" ${_funshi_assets_es_raiz})
+option(FUNSHI_ASSETS_BUILD_TESTS "Compilar las pruebas unitarias de FunshiEngineAssets" ${_funshi_assets_es_raiz})
+option(FUNSHI_ASSETS_ENABLE_AI "Habilitar backends pesados o asistidos por IA" OFF)
+
+# Evita simbolos duplicados si el proyecto padre ya enlaza funshi_engine (que incluye stb_image_impl).
+set(_funshi_assets_stb_default ON)
+if(TARGET funshi_engine)
+    set(_funshi_assets_stb_default OFF)
+endif()
+option(FUNSHI_ASSETS_BUNDLE_STB_IMPL "Compilar la implementacion de stb_image dentro de funshi_assets" ${_funshi_assets_stb_default})
+
+# miniz: reutiliza el target del motor si ya existe en el arbol padre.
+if(TARGET funshi_miniz)
+    set(_funshi_assets_miniz_target funshi_miniz)
+else()
+    add_library(funshi_assets_miniz STATIC
+        extern/miniz/miniz.c
+        extern/miniz/miniz_tdef.c
+        extern/miniz/miniz_tinfl.c
+        extern/miniz/miniz_zip.c
+    )
+    target_include_directories(funshi_assets_miniz PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern/miniz>
+    )
+    set(_funshi_assets_miniz_target funshi_assets_miniz)
+endif()
+
+set(FUNSHI_ASSETS_SOURCES
+    src/imagenes/ImagenesAsset.cpp
+    src/texturas/TexturasProcedurales.cpp
+    src/mallas/GeneradorMallas.cpp
+    src/audio/SonidosAsset.cpp
+    src/audio/MusicaAsset.cpp
+)
+
+if(FUNSHI_ASSETS_BUNDLE_STB_IMPL)
+    list(APPEND FUNSHI_ASSETS_SOURCES extern/stb_image/stb_image_impl.cpp)
+endif()
+
+add_library(funshi_assets STATIC ${FUNSHI_ASSETS_SOURCES})
+add_library(FunshiEngine::Assets ALIAS funshi_assets)
+
+target_include_directories(funshi_assets PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern>
+    $<INSTALL_INTERFACE:include>
+)
+
+target_link_libraries(funshi_assets PUBLIC ${_funshi_assets_miniz_target})
+
+if(MSVC)
+    target_compile_options(funshi_assets PRIVATE /W3)
+else()
+    target_compile_options(funshi_assets PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+if(FUNSHI_ASSETS_BUILD_CLI)
+    add_executable(FunshiAssets src/cli/main.cpp)
+    target_link_libraries(FunshiAssets PRIVATE funshi_assets)
+    if(NOT MSVC)
+        target_compile_options(FunshiAssets PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
+if(FUNSHI_ASSETS_BUILD_TESTS)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(funshi-assets-tests tests/AssetsTests.cpp)
+        target_link_libraries(funshi-assets-tests PRIVATE funshi_assets)
+        if(NOT MSVC)
+            target_compile_options(funshi-assets-tests PRIVATE -Wall -Wextra)
+        endif()
+        add_test(NAME funshi-assets-tests COMMAND funshi-assets-tests)
+    endif()
+endif()
