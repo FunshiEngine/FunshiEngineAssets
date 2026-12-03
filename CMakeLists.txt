@@ -46,6 +46,9 @@ set(FUNSHI_ASSETS_SOURCES
     src/mallas/GeneradorMallas.cpp
     src/audio/SonidosAsset.cpp
     src/audio/MusicaAsset.cpp
+    src/terreno/RuidoTerreno.cpp
+    src/terreno/ErosionTerreno.cpp
+    src/terreno/TerrenoAsset.cpp
 )
 
 if(FUNSHI_ASSETS_BUNDLE_STB_IMPL)
@@ -55,10 +58,13 @@ endif()
 add_library(funshi_assets STATIC ${FUNSHI_ASSETS_SOURCES})
 add_library(FunshiEngine::Assets ALIAS funshi_assets)
 
-target_include_directories(funshi_assets PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern>
-    $<INSTALL_INTERFACE:include>
+target_include_directories(funshi_assets
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(funshi_assets PUBLIC ${_funshi_assets_miniz_target})

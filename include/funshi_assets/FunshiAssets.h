@@ -10,6 +10,7 @@
 #include "funshi_assets/ImagenesAsset.h"
 #include "funshi_assets/MusicaAsset.h"
 #include "funshi_assets/SonidosAsset.h"
+#include "funshi_assets/TerrenoAsset.h"
 #include "funshi_assets/TexturasProcedurales.h"
 
 #endif  // FUNSHI_ASSETS_UMBRELLA_H
