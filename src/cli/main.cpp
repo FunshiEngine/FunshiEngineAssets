@@ -79,7 +79,8 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
                          {"commands",
                           {"image.create", "image.info", "texture.create", "material.create",
                            "skybox.create", "mesh.create", "sound.create", "sound.info",
-                           "music.create", "version", "help"}},
+                           "music.create", "terrain.generate", "terrain.info", "terrain.resize",
+                           "version", "help"}},
                      })
                          .dump(2)
                   << "\n";
@@ -322,6 +323,133 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
                                   {"sampleRate", resumen.sampleRate},
                                   {"tracks", resumen.pistas},
                                   {"notes", resumen.notas},
+                                  {"created", true}})
+                         .dump(2)
+                  << "\n";
+        return 0;
+    }
+
+    if (cmd == "terrain.info") {
+        const auto info = assets::describirTerreno(ruta, error);
+        if (info.is_null()) {
+            std::cout << respuestaError("read_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk({{"output", ruta.string()}, {"terrain", info}}).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "terrain.generate") {
+        if (!validarSobreescritura(ruta, args, error)) {
+            std::cout << respuestaError("already_exists", error).dump(2) << "\n";
+            return 2;
+        }
+        assets::ParametrosGeneracionTerreno params;
+        if (!assets::parametrosTerrenoDesdeJson(args, params, error)) {
+            std::cout << respuestaError("invalid_request", error).dump(2) << "\n";
+            return 2;
+        }
+        assets::DatosTerrenoAsset datos;
+        assets::ResumenTerrenoGenerado resumen;
+        if (!assets::generarTerreno(params, datos, resumen, error)) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        if (!assets::guardarTerrenoFtern(ruta, datos, error)) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        nlohmann::json extra = nlohmann::json::object();
+        if (args.contains("previewPng") && args["previewPng"].is_string() &&
+            !args["previewPng"].get<std::string>().empty()) {
+            const fs::path p = args["previewPng"].get<std::string>();
+            if (!assets::exportarPreviewTerrenoPng(p, datos, error)) {
+                std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+                return 1;
+            }
+            extra["previewPng"] = p.string();
+        }
+        if (args.contains("splatmapPng") && args["splatmapPng"].is_string() &&
+            !args["splatmapPng"].get<std::string>().empty()) {
+            const fs::path p = args["splatmapPng"].get<std::string>();
+            if (!assets::exportarSplatmapPng(p, datos, error)) {
+                std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+                return 1;
+            }
+            extra["splatmapPng"] = p.string();
+        }
+        if (args.contains("heightmapPng") && args["heightmapPng"].is_string() &&
+            !args["heightmapPng"].get<std::string>().empty()) {
+            const fs::path p = args["heightmapPng"].get<std::string>();
+            if (!assets::exportarHeightmapPng8(p, datos, error)) {
+                std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+                return 1;
+            }
+            extra["heightmapPng"] = p.string();
+        }
+        if (args.contains("raw16") && args["raw16"].is_string() &&
+            !args["raw16"].get<std::string>().empty()) {
+            const fs::path p = args["raw16"].get<std::string>();
+            if (!assets::exportarHeightmapRaw16(p, datos, error)) {
+                std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+                return 1;
+            }
+            extra["raw16"] = p.string();
+        }
+        nlohmann::json res = {
+            {"output", ruta.string()},
+            {"preset", params.preset},
+            {"resolution", resumen.resolucion},
+            {"splatResolution", resumen.resolucionSplat},
+            {"chunkSize", resumen.tamanoChunk},
+            {"chunksPerSide", resumen.chunksPorLado},
+            {"worldSize", {datos.tamanoMundo[0], datos.tamanoMundo[1], datos.tamanoMundo[2]}},
+            {"minHeightWorld", resumen.alturaMinMundo},
+            {"maxHeightWorld", resumen.alturaMaxMundo},
+            {"meanSlopeDegrees", resumen.pendienteMediaGrados},
+            {"dropletsSimulated", resumen.gotasSimuladas},
+            {"thermalIterations", resumen.iteracionesTermicas},
+            {"layerCoveragePercent",
+             {{"grass", resumen.coberturaCapas[0]},
+              {"rock", resumen.coberturaCapas[1]},
+              {"sand", resumen.coberturaCapas[2]},
+              {"snow", resumen.coberturaCapas[3]}}},
+            {"created", true},
+        };
+        if (!extra.empty()) res["exports"] = extra;
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "terrain.resize") {
+        if (!args.contains("input") || !args["input"].is_string() ||
+            !args.contains("resolution") || !args["resolution"].is_number_integer()) {
+            std::cout << respuestaError("invalid_request",
+                                        "terrain.resize requiere 'input', 'output' y 'resolution'")
+                             .dump(2)
+                      << "\n";
+            return 2;
+        }
+        if (!validarSobreescritura(ruta, args, error)) {
+            std::cout << respuestaError("already_exists", error).dump(2) << "\n";
+            return 2;
+        }
+        assets::DatosTerrenoAsset origen;
+        if (!assets::cargarTerrenoFtern(fs::path(args["input"].get<std::string>()), origen, error)) {
+            std::cout << respuestaError("read_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        assets::DatosTerrenoAsset destino;
+        const int nuevaRes = args["resolution"].get<int>();
+        if (!assets::redimensionarTerreno(origen, nuevaRes, destino, error) ||
+            !assets::guardarTerrenoFtern(ruta, destino, error)) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk({{"output", ruta.string()},
+                                  {"previousResolution", origen.resolucion},
+                                  {"resolution", destino.resolucion},
+                                  {"chunksPerSide", destino.chunksPorLado()},
                                   {"created", true}})
                          .dump(2)
                   << "\n";

@@ -187,6 +187,103 @@ void probarSonidosYMusica() {
           "el WAV musical generado no es silencioso");
 }
 
+void probarTerrenos() {
+    CarpetaTemporal tmp("funshi_assets_terrain");
+    std::string error;
+
+    // 1. Validacion de resoluciones 2^n + 1 configurables (33..4097).
+    check(assets::esResolucionTerrenoValida(33) && assets::esResolucionTerrenoValida(65) &&
+              assets::esResolucionTerrenoValida(513) && assets::esResolucionTerrenoValida(2049) &&
+              assets::esResolucionTerrenoValida(4097),
+          "esResolucionTerrenoValida acepta todas las resoluciones 2^n + 1 entre 33 y 4097");
+    check(!assets::esResolucionTerrenoValida(64) && !assets::esResolucionTerrenoValida(100) &&
+              !assets::esResolucionTerrenoValida(17) && !assets::esResolucionTerrenoValida(8193),
+          "esResolucionTerrenoValida rechaza resoluciones fuera de rango o no 2^n + 1");
+
+    // 2. Generacion determinista con erosion termica + hidraulica de Beyer.
+    assets::ParametrosGeneracionTerreno p;
+    check(assets::cargarPresetTerreno("montanas", p), "cargarPresetTerreno reconoce 'montanas'");
+    p.resolucion = 65;
+    p.tamanoMundo[0] = 128.0f;
+    p.tamanoMundo[1] = 40.0f;
+    p.tamanoMundo[2] = 128.0f;
+    p.tamanoChunk = 32;
+    p.semilla = 2026u;
+    p.iteracionesTermicas = 6;
+    p.gotasHidraulicas = 4000;
+
+    assets::DatosTerrenoAsset t1, t2;
+    assets::ResumenTerrenoGenerado r1, r2;
+    check(assets::generarTerreno(p, t1, r1, error), "generarTerreno genera montanas con erosion");
+    check(assets::generarTerreno(p, t2, r2, error), "generarTerreno repite con misma semilla");
+    check(t1.heightmap == t2.heightmap && t1.splatmap == t2.splatmap,
+          "generarTerreno es 100% determinista para una misma semilla");
+    check(r1.chunksPorLado == 2 && r1.alturaMaxMundo > r1.alturaMinMundo + 5.0f,
+          "el terreno tiene relieve real y 2 chunks por lado (64 / 32)");
+
+    // Verificar que el auto-splatmap suma exactamente 255 en cada texel y hay flujo acumulado.
+    bool sumaOk = true;
+    for (std::size_t i = 0; i < t1.splatmap.size(); i += 4) {
+        const int s = t1.splatmap[i] + t1.splatmap[i + 1] + t1.splatmap[i + 2] + t1.splatmap[i + 3];
+        if (s != 255) {
+            sumaOk = false;
+            break;
+        }
+    }
+    check(sumaOk, "auto-splatmap RGBA8 normaliza cada texel exactamente a 255");
+
+    bool hayFlujo = false;
+    for (std::uint8_t f : t1.mapaFlujo) {
+        if (f > 20) {
+            hayFlujo = true;
+            break;
+        }
+    }
+    check(hayFlujo, "la erosion hidraulica de Beyer acumula caudal en mapaFlujo");
+
+    // 3. Round-trip binario .ftern (con un hueco marcado) + describirTerreno.
+    t1.holemap[10] = 0u;
+    t1.holemap[11] = 0u;
+    const fs::path archivoFtern = tmp.ruta / "montanas.ftern";
+    check(assets::guardarTerrenoFtern(archivoFtern, t1, error), "guardarTerrenoFtern escribe .ftern comprimido");
+    assets::DatosTerrenoAsset leido;
+    check(assets::cargarTerrenoFtern(archivoFtern, leido, error), "cargarTerrenoFtern descomprime .ftern");
+    check(leido.resolucion == t1.resolucion && leido.heightmap == t1.heightmap &&
+              leido.splatmap == t1.splatmap && leido.holemap == t1.holemap &&
+              leido.mapaFlujo == t1.mapaFlujo && leido.mapaVegetacion == t1.mapaVegetacion,
+          "round-trip .ftern preserva bit a bit todos los mapas incluyendo huecos");
+
+    const auto desc = assets::describirTerreno(archivoFtern, error);
+    check(!desc.is_null() && desc.value("resolution", 0) == 65 && desc.value("holeCount", 0) == 2 &&
+              desc.value("chunksPerSide", 0) == 2,
+          "describirTerreno reporta resolucion, huecos y chunks correctamente");
+
+    // 4. Redimensionamiento dinamico (65 -> 129) preservando rango y huecos.
+    assets::DatosTerrenoAsset redim;
+    check(assets::redimensionarTerreno(t1, 129, redim, error),
+          "redimensionarTerreno re-muestrea de 65 a 129");
+    check(redim.resolucion == 129 && redim.heightmap.size() == 129u * 129u &&
+              std::fabs(redim.alturaMundoBilineal(0.5f, 0.5f) - t1.alturaMundoBilineal(0.5f, 0.5f)) < 0.5f,
+          "redimensionarTerreno conserva la altura en el centro");
+
+    // 5. Exportaciones RAW16 y vistas PNG.
+    const fs::path raw16 = tmp.ruta / "alturas.raw";
+    const fs::path preview = tmp.ruta / "preview.png";
+    const fs::path splatPng = tmp.ruta / "splat.png";
+    const fs::path hPng = tmp.ruta / "height.png";
+    check(assets::exportarHeightmapRaw16(raw16, t1, error), "exportarHeightmapRaw16 escribe 16-bit RAW");
+    assets::DatosTerrenoAsset importado;
+    check(assets::importarHeightmapRaw16(raw16, 65, importado, error) &&
+              importado.heightmap == t1.heightmap,
+          "importarHeightmapRaw16 recupera exactamente el heightmap 16-bit");
+    check(assets::exportarPreviewTerrenoPng(preview, t1, error) && fs::exists(preview),
+          "exportarPreviewTerrenoPng genera vista sombreada PNG");
+    check(assets::exportarSplatmapPng(splatPng, t1, error) && fs::exists(splatPng),
+          "exportarSplatmapPng genera splatmap PNG");
+    check(assets::exportarHeightmapPng8(hPng, t1, error) && fs::exists(hPng),
+          "exportarHeightmapPng8 genera heightmap PNG");
+}
+
 }  // namespace
 
 int main() {
@@ -194,6 +291,7 @@ int main() {
     probarTexturasYSkybox();
     probarMallas();
     probarSonidosYMusica();
+    probarTerrenos();
 
     if (gFallos > 0) {
         std::cerr << gFallos << " pruebas fallaron.\n";
