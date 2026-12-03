@@ -8,7 +8,7 @@
 
 ---
 
-`FunshiEngineAssets` centraliza la generación e inspección de recursos del ecosistema [FunshiEngine](https://github.com/FunshiEngine): imágenes 2D en PNG, texturas procedurales y paquetes PBR, cubemaps de Skybox, mallas 3D paramétricas en `.obj`, efectos de sonido WAV y síntesis musical multi-pista.
+`FunshiEngineAssets` centraliza la generación e inspección de recursos del ecosistema [FunshiEngine](https://github.com/FunshiEngine): imágenes 2D en PNG, texturas procedurales y paquetes PBR, cubemaps de Skybox, mallas 3D paramétricas en `.obj`, terrenos procedurales con erosión física (`.ftern`), efectos de sonido WAV y síntesis musical multi-pista.
 
 Al vivir en un repositorio independiente, permite aislar tanto los generadores procedurales actuales como futuros pipelines pesados o asistidos por IA (`src/ia/`) sin acoplar dependencias al núcleo de `FunshiEngineOpenGL` ni a `FunshiEngineCLI`.
 

@@ -249,6 +249,49 @@ Genera un `.wav` PCM de 16 bits mono secuenciado en pasos de semicorchea (16 pas
 Instrumentos soportados:
 `kick`/`bombo`, `snare`/`caja`, `hihat`/`hat`/`platillo`, `bass`/`bajo`, `guitar`/`guitarra`, `synth_lead`/`lead`/`synth`, `pad`/`strings`/`cuerdas`, `brass`/`metales`/`horn`, `piano`/`keys`, `bell`/`campana`/`pluck`.
 
+### 3.9 `terrain.generate`, `terrain.info` y `terrain.resize` — Terrenos procedurales (`.ftern`)
+
+`terrain.generate` ejecuta la tubería completa de generación de terrenos estilo Unity: ruido fractal (`fBm` + `Ridged Multifractal` de Musgrave + `Domain Warping` de Quilez) → erosión térmica por ángulo de talud → erosión hidráulica por gotas (Beyer 2015) → auto-splatmap RGBA8 normalizado y máscara de vegetación, empaquetado en formato binario `.ftern` comprimido con `miniz`.
+
+Tanto la resolución ($2^n + 1$ entre `33` y `4097`) como el tamaño en metros (`worldSize`) y el tamaño de chunk (`chunkSize`) son totalmente configurables por proyecto y pueden modificarse posteriormente con `terrain.resize`.
+
+| Parámetro | Tipo | Default | Descripción |
+|---|---|---|---|
+| `output` | string | *(requerido)* | Ruta del archivo `.ftern` |
+| `preset` | string | `"montanas"` | `montanas`/`mountains`, `islas`/`island`, `desierto`/`desert`, `meseta`/`canyon`, `colinas`/`hills`, `volcan`/`volcano`, `plano`/`flat` |
+| `resolution` | int | `257` | Resolución $2^n+1$ (`33`, `65`, `129`, `257`, `513`, `1025`, `2049`, `4097`) |
+| `worldSize` | array[3] | `[256, 60, 256]` | Dimensiones `[anchoX, alturaMaxY, largoZ]` en metros |
+| `splatResolution` | int | `resolution - 1` | Resolución del auto-splatmap RGBA8 |
+| `chunkSize` | int | `64` | Tamaño de chunk para subdivisión de colisión/LOD |
+| `seed` | uint | `1337` | Semilla determinista |
+| `octaves`, `frequency`, `lacunarity`, `persistence` | number | según preset | Parámetros de ruido fractal |
+| `ridgedMix`, `warpStrength`, `terraces`, `islandMask` | mixed | según preset | Crestas afiladas, deformación de dominio, terrazas y caída radial de isla |
+| `thermalIterations`, `talusAngle` | number | `10`, `0.55` | Parámetros de erosión térmica |
+| `droplets`, `erosionRadius` | int | `25000`, `3` | Gotas de erosión hidráulica y radio de pincel |
+| `sandHeight`, `snowHeight`, `rockSlope` | float | `0.22`, `0.76`, `0.40` | Umbrales de auto-splatmap (R=pasto, G=roca, B=arena/cauce, A=nieve) |
+| `previewPng`, `splatmapPng`, `heightmapPng`, `raw16` | string | *(opcional)* | Rutas adicionales para exportar vistas PNG o heightmap RAW 16-bit |
+| `overwrite` | bool | `false` | Reemplazar si existe |
+
+Ejemplo:
+
+```bash
+echo '{
+  "command": "terrain.generate",
+  "args": {
+    "output": "/tmp/valle.ftern",
+    "preset": "montanas",
+    "resolution": 257,
+    "worldSize": [256, 60, 256],
+    "chunkSize": 64,
+    "droplets": 25000,
+    "previewPng": "/tmp/valle_preview.png",
+    "overwrite": true
+  }
+}' | ./build/FunshiAssets --request
+```
+
+`terrain.info` lee un `.ftern` y devuelve resolución, tamaño en mundo, cantidad de chunks, rango de alturas, conteo de huecos y porcentajes de cobertura por capa. `terrain.resize` recibe `input`, `output` y `resolution` para re-muestrear bilinealmente un terreno existente a otra resolución válida $2^n + 1$.
+
 ---
 
 ## 4. Uso desde C++ (`FunshiEngine::Assets`)

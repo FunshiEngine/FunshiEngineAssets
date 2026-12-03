@@ -28,6 +28,7 @@ flowchart TD
         HMESH["GeneradorMallas.h"]
         HSND["SonidosAsset.h"]
         HMUS["MusicaAsset.h"]
+        HTER["TerrenoAsset.h"]
     end
 
     subgraph MODULOS ["Generadores e Inspección (src/)"]
@@ -37,6 +38,7 @@ flowchart TD
         MESH["mallas/GeneradorMallas.cpp"]
         SND["audio/SonidosAsset.cpp"]
         MUS["audio/MusicaAsset.cpp"]
+        TER["terreno/ (Ruido + Erosion + Codec .ftern)"]
         IA["ia/ (opcional FUNSHI_ASSETS_ENABLE_AI)"]
     end
 
@@ -57,14 +59,19 @@ flowchart TD
     UMB --> HMESH
     UMB --> HSND
     UMB --> HMUS
+    UMB --> HTER
 
     HIMG --> IMG
     HTEX --> TEX
     HMESH --> MESH
     HSND --> SND
     HMUS --> MUS
+    HTER --> TER
 
     TEX --> IMG
+    TER --> IMG
+    TER --> MINIZ
+    TER --> JSON
     IMG --> MINIZ
     IMG --> STB
     IMG --> JSON

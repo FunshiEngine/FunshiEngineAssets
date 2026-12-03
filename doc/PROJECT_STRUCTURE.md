@@ -41,7 +41,8 @@ FunshiEngineAssets/
 │       ├── TexturasProcedurales.h    # Texturas difusas, paquetes PBR y skybox cubemap
 │       ├── GeneradorMallas.h         # Mallas 3D paramétricas (.obj)
 │       ├── SonidosAsset.h            # Síntesis WAV de efectos y describirSonido
-│       └── MusicaAsset.h             # Secuenciador musical multi-instrumento a WAV
+│       ├── MusicaAsset.h             # Secuenciador musical multi-instrumento a WAV
+│       └── TerrenoAsset.h            # Terrenos procedurales, erosión y formato .ftern
 ├── src/
 │   ├── imagenes/
 │   │   └── ImagenesAsset.cpp
@@ -52,6 +53,10 @@ FunshiEngineAssets/
 │   ├── audio/
 │   │   ├── SonidosAsset.cpp
 │   │   └── MusicaAsset.cpp
+│   ├── terreno/
+│   │   ├── RuidoTerreno.h/.cpp       # fBm, Ridged Multifractal, Domain Warping y presets
+│   │   ├── ErosionTerreno.h/.cpp     # Erosión térmica (Musgrave) e hidráulica (Beyer)
+│   │   └── TerrenoAsset.cpp          # Auto-splatmap, redimensionamiento, .ftern y PNG/RAW16
 │   ├── ia/                           # Espacio reservado para pipelines pesados / IA
 │   └── cli/
 │       └── main.cpp                  # Punto de entrada del binario FunshiAssets
@@ -76,6 +81,7 @@ FunshiEngineAssets/
 | `src/mallas/` | Generación de primitivas 3D, `loft`, `limb`, composición multi-parte y escritura `.obj` | — | `nlohmann/json` |
 | `src/audio/SonidosAsset.cpp` | Síntesis de ondas/barridos/ruido a WAV 16-bit y análisis de envolvente | — | `nlohmann/json` |
 | `src/audio/MusicaAsset.cpp` | Secuenciador por pasos multi-instrumento a WAV 16-bit | — | `nlohmann/json` |
+| `src/terreno/` | Generación procedural de terrenos, erosión térmica/hidráulica, auto-splatmap, redimensionamiento y codec `.ftern`/RAW16 | `imagenes` (`guardarPngRgba`) | `miniz`, `nlohmann/json` |
 | `src/ia/` | Futuro alojamiento de generadores asistidos por IA o herramientas pesadas (opcional vía `FUNSHI_ASSETS_ENABLE_AI`) | Por definir | Opcionales |
 | `src/cli/main.cpp` | Interfaz JSON standalone (`FunshiAssets`), validación de argumentos y códigos de salida | Todos los módulos públicos | `nlohmann/json` |
 | `tests/AssetsTests.cpp` | Verificación determinista en carpetas temporales de todos los generadores y del alias `funshi::recursos` | Todos los módulos públicos | `nlohmann/json` |

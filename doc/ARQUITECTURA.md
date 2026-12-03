@@ -68,7 +68,13 @@ Reglas arquitectónicas:
 - **Efectos SFX (`SonidosAsset`)**: sintetiza formas de onda (`Seno`, `Cuadrada`, `Triangular`, `Sierra`, `Ruido`) con barrido lineal opcional (`frecuencia` → `frecuenciaFinal`) y envolvente de ataque/caída suave para evitar clics. Escribe cabecera RIFF/WAVE PCM 16-bit mono y ofrece `describirSonido` para leer métricas (`peak`, `rms`, `silent`, `envelope`).
 - **Secuenciador musical (`MusicaAsset`)**: divide la pieza en pasos de semicorchea (16 por compás) según `bpm` y `bars`, mezcla múltiples pistas con envolventes ADSR e instrumentos sintetizados (percusión `kick`/`snare`/`hihat` y melódicos `bass`, `guitar`, `synth_lead`, `pad`, `brass`, `piano`, `bell`), aplica limitación suave (`tanh`) para evitar clipping y exporta a WAV PCM 16-bit mono.
 
-### 3.5 `cli` (`FunshiAssets`)
+### 3.5 `terreno` (`RuidoTerreno`, `ErosionTerreno`, `TerrenoAsset`)
+
+- **Generación fractal (`RuidoTerreno`)**: combina ruido gradiente 2D con interpolación quíntica, `fBm`, `Ridged Multifractal` (Musgrave 1989), `Domain Warping` (Quilez), terrazas, máscara radial de isla y perfiles de dunas/volcán para resoluciones configurables $2^n + 1$ (`33..4097`).
+- **Erosión física (`ErosionTerreno`)**: ejecuta erosión térmica por ángulo de talud (doble búfer simétrico en vecindad de 8 celdas) seguida de erosión hidráulica basada en partículas/gotas (Beyer 2015) con pincel circular ponderado, inercia, capacidad de sedimento y acumulación de caudal en `mapaFlujo`.
+- **Auto-splatmap y formato `.ftern` (`TerrenoAsset`)**: clasifica cada texel en 4 canales RGBA8 normalizados (`R + G + B + A == 255`: pasto, roca, arena/cauce, nieve), genera la máscara de vegetación, inicializa el `holemap` y serializa todos los mapas junto a `tamanoChunk` y `tamanoMundo` en un archivo binario `FTRN` v1 comprimido con `miniz`, además de soportar `redimensionarTerreno`, RAW 16-bit y vistas topográficas PNG con hillshading.
+
+### 3.6 `cli` (`FunshiAssets`)
 
 - **Protocolo JSON uniforme**: procesa `--request` (stdin) o `--request-file <archivo>`, valida parámetros y sobreescritura (`overwrite`), delega en `funshi::assets::*` y serializa siempre `{"ok": true, "result": ...}` o `{"ok": false, "error": {"code", "message"}}`.
 

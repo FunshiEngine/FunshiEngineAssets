@@ -174,7 +174,68 @@ classDiagram
 
 ---
 
-## 5. Relación entre Módulos y CLI (`FunshiAssets`)
+## 5. Módulo Terrenos (`TerrenoAsset.h`)
+
+```mermaid
+classDiagram
+    class DatosTerrenoAsset {
+        +int resolucion
+        +float tamanoMundo[3]
+        +int resolucionSplat
+        +int tamanoChunk
+        +vector~uint16~ heightmap
+        +vector~uint8~ splatmap
+        +vector~uint8~ holemap
+        +vector~uint8~ mapaFlujo
+        +vector~uint8~ mapaVegetacion
+        +alturaMundo(x, z) float
+        +alturaMundoBilineal(u, v) float
+        +normalEn(x, z) array~float,3~
+        +chunksPorLado() int
+    }
+
+    class ParametrosGeneracionTerreno {
+        +int resolucion
+        +float tamanoMundo[3]
+        +int tamanoChunk
+        +string preset
+        +uint semilla
+        +int octavas
+        +float mezclaRidged
+        +float fuerzaWarp
+        +int iteracionesTermicas
+        +int gotasHidraulicas
+    }
+
+    class ResumenTerrenoGenerado {
+        +int resolucion
+        +int chunksPorLado
+        +float alturaMinMundo
+        +float alturaMaxMundo
+        +float pendienteMediaGrados
+        +array~float,4~ coberturaCapas
+    }
+
+    class TerrenoAssetAPI {
+        <<module>>
+        +esResolucionTerrenoValida(res) bool
+        +cargarPresetTerreno(preset, params) bool
+        +generarTerreno(params, salida, resumen, error) bool
+        +redimensionarTerreno(origen, nuevaRes, destino, error) bool
+        +guardarTerrenoFtern(destino, datos, error) bool
+        +cargarTerrenoFtern(archivo, datos, error) bool
+        +exportarPreviewTerrenoPng(destino, datos, error) bool
+        +describirTerreno(archivo, error) json
+    }
+
+    TerrenoAssetAPI --> DatosTerrenoAsset
+    TerrenoAssetAPI --> ParametrosGeneracionTerreno
+    TerrenoAssetAPI --> ResumenTerrenoGenerado
+```
+
+---
+
+## 6. Relación entre Módulos y CLI (`FunshiAssets`)
 
 ```mermaid
 classDiagram
@@ -201,11 +262,16 @@ classDiagram
     class MusicaAssetAPI {
         <<module>>
     }
+    class TerrenoAssetAPI {
+        <<module>>
+    }
 
     FunshiAssetsCLI --> ImagenesAssetAPI
     FunshiAssetsCLI --> TexturasProceduralesAPI
     FunshiAssetsCLI --> GeneradorMallasAPI
     FunshiAssetsCLI --> SonidosAssetAPI
     FunshiAssetsCLI --> MusicaAssetAPI
+    FunshiAssetsCLI --> TerrenoAssetAPI
     TexturasProceduralesAPI --> ImagenesAssetAPI : guarda PNG y usa ColorRgba
+    TerrenoAssetAPI --> ImagenesAssetAPI : exporta PNG preview y splatmap
 ```
