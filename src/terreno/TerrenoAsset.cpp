@@ -29,6 +29,7 @@ namespace {
 
 constexpr char kMagicFtern[4] = {'F', 'T', 'R', 'N'};
 constexpr std::uint32_t kVersionFtern = 1u;
+constexpr std::uint32_t kVersionFternCanales = 2u;  // agrega canalesSplat
 constexpr float kRadAGrados = 57.29577951308232f;
 
 std::string minusculas(std::string s) {
@@ -87,8 +88,15 @@ bool validarDatosTerreno(const DatosTerrenoAsset& datos, std::string& error) {
         return false;
     }
     const std::size_t nAlt = static_cast<std::size_t>(datos.resolucion) * static_cast<std::size_t>(datos.resolucion);
+    if (datos.canalesSplat < 4 || datos.canalesSplat > kCanalesSplatMax ||
+        datos.canalesSplat % 4 != 0) {
+        error = "canalesSplat fuera de rango (multiplo de 4 entre 4 y " +
+                std::to_string(kCanalesSplatMax) + ")";
+        return false;
+    }
     const std::size_t nSplat = static_cast<std::size_t>(datos.resolucionSplat) *
-                               static_cast<std::size_t>(datos.resolucionSplat) * 4u;
+                               static_cast<std::size_t>(datos.resolucionSplat) *
+                               static_cast<std::size_t>(datos.canalesSplat);
     const std::size_t nHoles = static_cast<std::size_t>(datos.resolucion - 1) *
                                static_cast<std::size_t>(datos.resolucion - 1);
     if (datos.heightmap.size() != nAlt) {
@@ -96,7 +104,7 @@ bool validarDatosTerreno(const DatosTerrenoAsset& datos, std::string& error) {
         return false;
     }
     if (datos.splatmap.size() != nSplat) {
-        error = "El buffer splatmap no coincide con resolucionSplat x resolucionSplat x 4";
+        error = "El buffer splatmap no coincide con resolucionSplat x resolucionSplat x canalesSplat";
         return false;
     }
     if (datos.holemap.size() != nHoles) {
@@ -539,6 +547,7 @@ bool redimensionarTerreno(const DatosTerrenoAsset& origen, int nuevaResolucion,
     destino.tamanoMundo[2] = origen.tamanoMundo[2];
     destino.resolucionSplat = origen.resolucionSplat;
     destino.tamanoChunk = std::clamp(origen.tamanoChunk, 16, std::max(16, nuevaResolucion - 1));
+    destino.canalesSplat = origen.canalesSplat;
     destino.splatmap = origen.splatmap;
 
     const std::size_t nAlt = static_cast<std::size_t>(nuevaResolucion) * static_cast<std::size_t>(nuevaResolucion);
@@ -626,10 +635,12 @@ bool guardarTerrenoFtern(const fs::path& destino, const DatosTerrenoAsset& datos
 
     std::vector<std::uint8_t> cabecera;
     cabecera.insert(cabecera.end(), kMagicFtern, kMagicFtern + 4);
-    escribirValor(cabecera, kVersionFtern);
+    const bool conCanales = datos.canalesSplat != 4;
+    escribirValor(cabecera, conCanales ? kVersionFternCanales : kVersionFtern);
     escribirValor(cabecera, static_cast<std::uint32_t>(datos.resolucion));
     escribirValor(cabecera, static_cast<std::uint32_t>(datos.resolucionSplat));
     escribirValor(cabecera, static_cast<std::uint32_t>(datos.tamanoChunk));
+    if (conCanales) escribirValor(cabecera, static_cast<std::uint32_t>(datos.canalesSplat));
     escribirValor(cabecera, datos.tamanoMundo[0]);
     escribirValor(cabecera, datos.tamanoMundo[1]);
     escribirValor(cabecera, datos.tamanoMundo[2]);
@@ -667,18 +678,26 @@ bool cargarTerrenoFtern(const fs::path& archivo, DatosTerrenoAsset& datos, std::
     }
 
     std::size_t off = 4;
-    std::uint32_t version = 0, res = 0, resSplat = 0, chunk = 0;
+    std::uint32_t version = 0, res = 0, resSplat = 0, chunk = 0, canales = 4;
     float tamX = 0.0f, tamY = 0.0f, tamZ = 0.0f;
     std::uint64_t tamCrudo = 0, tamComp = 0;
     if (!leerValor(bytes, off, version) || !leerValor(bytes, off, res) ||
-        !leerValor(bytes, off, resSplat) || !leerValor(bytes, off, chunk) ||
+        !leerValor(bytes, off, resSplat) || !leerValor(bytes, off, chunk)) {
+        error = "Cabecera .ftern truncada";
+        return false;
+    }
+    if (version != kVersionFtern && version != kVersionFternCanales) {
+        error = "Version .ftern no soportada: " + std::to_string(version);
+        return false;
+    }
+    if ((version == kVersionFternCanales && !leerValor(bytes, off, canales)) ||
         !leerValor(bytes, off, tamX) || !leerValor(bytes, off, tamY) || !leerValor(bytes, off, tamZ) ||
         !leerValor(bytes, off, tamCrudo) || !leerValor(bytes, off, tamComp)) {
         error = "Cabecera .ftern truncada";
         return false;
     }
-    if (version != kVersionFtern) {
-        error = "Version .ftern no soportada: " + std::to_string(version);
+    if (canales < 4 || canales > static_cast<std::uint32_t>(kCanalesSplatMax) || canales % 4 != 0) {
+        error = "Cantidad de canales del splatmap invalida en .ftern";
         return false;
     }
     if (!esResolucionTerrenoValida(static_cast<int>(res))) {
@@ -691,7 +710,8 @@ bool cargarTerrenoFtern(const fs::path& archivo, DatosTerrenoAsset& datos, std::
     }
 
     const std::size_t nAlt = static_cast<std::size_t>(res) * static_cast<std::size_t>(res);
-    const std::size_t nSplat = static_cast<std::size_t>(resSplat) * static_cast<std::size_t>(resSplat) * 4u;
+    const std::size_t nSplat = static_cast<std::size_t>(resSplat) * static_cast<std::size_t>(resSplat) *
+                               static_cast<std::size_t>(canales);
     const std::size_t nHoles = static_cast<std::size_t>(res - 1) * static_cast<std::size_t>(res - 1);
     const std::size_t esperado = nAlt * sizeof(std::uint16_t) + nSplat + nHoles + nAlt + nAlt;
     if (tamCrudo != esperado) {
@@ -712,6 +732,7 @@ bool cargarTerrenoFtern(const fs::path& archivo, DatosTerrenoAsset& datos, std::
     datos.resolucion = static_cast<int>(res);
     datos.resolucionSplat = static_cast<int>(resSplat);
     datos.tamanoChunk = static_cast<int>(chunk);
+    datos.canalesSplat = static_cast<int>(canales);
     datos.tamanoMundo[0] = tamX;
     datos.tamanoMundo[1] = tamY;
     datos.tamanoMundo[2] = tamZ;
@@ -812,7 +833,8 @@ bool exportarPreviewTerrenoPng(const fs::path& destino, const DatosTerrenoAsset&
             const int sx = std::clamp(static_cast<int>(u * static_cast<float>(resSplat - 1) + 0.5f), 0, resSplat - 1);
 
             const std::size_t sIdx = (static_cast<std::size_t>(sz) * static_cast<std::size_t>(resSplat) +
-                                      static_cast<std::size_t>(sx)) * 4u;
+                                      static_cast<std::size_t>(sx)) *
+                                     static_cast<std::size_t>(datos.canalesSplat);
             const float w[4] = {
                 datos.splatmap[sIdx + 0] / 255.0f,
                 datos.splatmap[sIdx + 1] / 255.0f,
@@ -825,6 +847,14 @@ bool exportarPreviewTerrenoPng(const fs::path& destino, const DatosTerrenoAsset&
                 r += kCol[c][0] * w[c];
                 g += kCol[c][1] * w[c];
                 b += kCol[c][2] * w[c];
+            }
+            // Las capas agregadas por el editor no tienen color en el asset:
+            // se ven en gris medio.
+            for (int c = 4; c < datos.canalesSplat; ++c) {
+                const float extra = datos.splatmap[sIdx + static_cast<std::size_t>(c)] / 255.0f * 0.5f;
+                r += extra;
+                g += extra;
+                b += extra;
             }
 
             const auto n = datos.normalEn(x, z);
@@ -844,8 +874,18 @@ bool exportarPreviewTerrenoPng(const fs::path& destino, const DatosTerrenoAsset&
 
 bool exportarSplatmapPng(const fs::path& destino, const DatosTerrenoAsset& datos, std::string& error) {
     if (!validarDatosTerreno(datos, error)) return false;
-    return guardarPngRgba(destino, datos.resolucionSplat, datos.resolucionSplat,
-                          datos.splatmap.data(), error);
+    if (datos.canalesSplat == 4)
+        return guardarPngRgba(destino, datos.resolucionSplat, datos.resolucionSplat,
+                              datos.splatmap.data(), error);
+    const std::size_t texels = static_cast<std::size_t>(datos.resolucionSplat) *
+                               static_cast<std::size_t>(datos.resolucionSplat);
+    const auto canales = static_cast<std::size_t>(datos.canalesSplat);
+    std::vector<std::uint8_t> rgba(texels * 4u);
+    for (std::size_t i = 0; i < texels; ++i)
+        std::copy_n(datos.splatmap.begin() + static_cast<std::ptrdiff_t>(i * canales), 4,
+                    rgba.begin() + static_cast<std::ptrdiff_t>(i * 4u));
+    return guardarPngRgba(destino, datos.resolucionSplat, datos.resolucionSplat, rgba.data(),
+                          error);
 }
 
 bool exportarHeightmapPng8(const fs::path& destino, const DatosTerrenoAsset& datos, std::string& error) {
@@ -878,21 +918,27 @@ nlohmann::json describirTerreno(const fs::path& archivoFtern, std::string& error
         if (h == 0) ++huecos;
     }
 
-    double suma[4] = {0.0, 0.0, 0.0, 0.0};
-    const std::size_t pix = datos.splatmap.size() / 4u;
-    for (std::size_t i = 0; i < pix; ++i) {
-        suma[0] += datos.splatmap[i * 4 + 0] / 255.0;
-        suma[1] += datos.splatmap[i * 4 + 1] / 255.0;
-        suma[2] += datos.splatmap[i * 4 + 2] / 255.0;
-        suma[3] += datos.splatmap[i * 4 + 3] / 255.0;
-    }
+    const auto canales = static_cast<std::size_t>(datos.canalesSplat);
+    std::vector<double> suma(canales, 0.0);
+    const std::size_t pix = datos.splatmap.size() / canales;
+    for (std::size_t i = 0; i < pix; ++i)
+        for (std::size_t c = 0; c < canales; ++c) suma[c] += datos.splatmap[i * canales + c] / 255.0;
+    const auto cobertura = [&](std::size_t c) {
+        return pix > 0 ? (suma[c] / static_cast<double>(pix)) * 100.0 : 0.0;
+    };
+    // Las 4 primeras con su nombre de siempre; las agregadas por el editor
+    // como layerN.
+    nlohmann::json coberturas = {
+        {"grass", cobertura(0)}, {"rock", cobertura(1)}, {"sand", cobertura(2)}, {"snow", cobertura(3)}};
+    for (std::size_t c = 4; c < canales; ++c) coberturas["layer" + std::to_string(c)] = cobertura(c);
 
     std::error_code ec;
     const auto tamBytes = fs::file_size(archivoFtern, ec);
 
     return {
         {"format", "ftern"},
-        {"version", kVersionFtern},
+        {"version", datos.canalesSplat == 4 ? kVersionFtern : kVersionFternCanales},
+        {"splatChannels", datos.canalesSplat},
         {"fileSizeBytes", tamBytes},
         {"resolution", datos.resolucion},
         {"splatResolution", datos.resolucionSplat},
@@ -902,13 +948,7 @@ nlohmann::json describirTerreno(const fs::path& archivoFtern, std::string& error
         {"minHeightWorld", minH * datos.tamanoMundo[1]},
         {"maxHeightWorld", maxH * datos.tamanoMundo[1]},
         {"holeCount", huecos},
-        {"layerCoveragePercent",
-         {
-             {"grass", pix > 0 ? (suma[0] / static_cast<double>(pix)) * 100.0 : 0.0},
-             {"rock", pix > 0 ? (suma[1] / static_cast<double>(pix)) * 100.0 : 0.0},
-             {"sand", pix > 0 ? (suma[2] / static_cast<double>(pix)) * 100.0 : 0.0},
-             {"snow", pix > 0 ? (suma[3] / static_cast<double>(pix)) * 100.0 : 0.0},
-         }},
+        {"layerCoveragePercent", coberturas},
     };
 }
 

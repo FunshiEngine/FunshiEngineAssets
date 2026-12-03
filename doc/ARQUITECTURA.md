@@ -72,7 +72,7 @@ Reglas arquitectónicas:
 
 - **Generación fractal (`RuidoTerreno`)**: combina ruido gradiente 2D con interpolación quíntica, `fBm`, `Ridged Multifractal` (Musgrave 1989), `Domain Warping` (Quilez), terrazas, máscara radial de isla y perfiles de dunas/volcán para resoluciones configurables $2^n + 1$ (`33..4097`).
 - **Erosión física (`ErosionTerreno`)**: ejecuta erosión térmica por ángulo de talud (doble búfer simétrico en vecindad de 8 celdas) seguida de erosión hidráulica basada en partículas/gotas (Beyer 2015) con pincel circular ponderado, inercia, capacidad de sedimento y acumulación de caudal en `mapaFlujo`.
-- **Auto-splatmap y formato `.ftern` (`TerrenoAsset`)**: clasifica cada texel en 4 canales RGBA8 normalizados (`R + G + B + A == 255`: pasto, roca, arena/cauce, nieve), genera la máscara de vegetación, inicializa el `holemap` y serializa todos los mapas junto a `tamanoChunk` y `tamanoMundo` en un archivo binario `FTRN` v1 comprimido con `miniz`, además de soportar `redimensionarTerreno`, RAW 16-bit y vistas topográficas PNG con hillshading.
+- **Auto-splatmap y formato `.ftern` (`TerrenoAsset`)**: clasifica cada texel en 4 canales RGBA8 normalizados (`R + G + B + A == 255`: pasto, roca, arena/cauce, nieve), genera la máscara de vegetación, inicializa el `holemap` y serializa todos los mapas junto a `tamanoChunk` y `tamanoMundo` en un archivo binario `FTRN` comprimido con `miniz` (v1 con 4 canales de splatmap; v2, que agrega `canalesSplat` a la cabecera, cuando un editor sumó capas de a grupos de 4, hasta 1024), además de soportar `redimensionarTerreno`, RAW 16-bit y vistas topográficas PNG con hillshading.
 
 ### 3.6 `cli` (`FunshiAssets`)
 

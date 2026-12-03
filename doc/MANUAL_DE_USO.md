@@ -290,7 +290,7 @@ echo '{
 }' | ./build/FunshiAssets --request
 ```
 
-`terrain.info` lee un `.ftern` y devuelve resolución, tamaño en mundo, cantidad de chunks, rango de alturas, conteo de huecos y porcentajes de cobertura por capa. `terrain.resize` recibe `input`, `output` y `resolution` para re-muestrear bilinealmente un terreno existente a otra resolución válida $2^n + 1$.
+`terrain.info` lee un `.ftern` y devuelve resolución, tamaño en mundo, cantidad de chunks, rango de alturas, conteo de huecos, canales del splatmap (`splatChannels`) y porcentajes de cobertura por capa (`grass`, `rock`, `sand`, `snow` y, si el editor agregó capas, `layer4`, `layer5`, …). Un `.ftern` con más de 4 canales se escribe como versión 2; con 4 sigue siendo versión 1. `terrain.resize` recibe `input`, `output` y `resolution` para re-muestrear bilinealmente un terreno existente a otra resolución válida $2^n + 1$.
 
 ---
 

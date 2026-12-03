@@ -258,6 +258,30 @@ void probarTerrenos() {
               desc.value("chunksPerSide", 0) == 2,
           "describirTerreno reporta resolucion, huecos y chunks correctamente");
 
+    // 3b. Splatmap con mas de 4 canales (capas agregadas por un editor): se
+    // guarda como v2 y se lee igual; con 4 sigue saliendo v1.
+    check(desc.value("version", 0) == 1 && desc.value("splatChannels", 0) == 4,
+          "con 4 canales el .ftern sigue siendo v1");
+    assets::DatosTerrenoAsset ocho = t1;
+    ocho.canalesSplat = 8;
+    ocho.splatmap.assign(t1.splatmap.size() * 2u, 0u);
+    for (std::size_t i = 0; i < t1.splatmap.size() / 4u; ++i) ocho.splatmap[i * 8u + 6u] = 255u;
+    const fs::path archivoOcho = tmp.ruta / "ocho.ftern";
+    assets::DatosTerrenoAsset leidoOcho;
+    check(assets::guardarTerrenoFtern(archivoOcho, ocho, error) &&
+              assets::cargarTerrenoFtern(archivoOcho, leidoOcho, error) &&
+              leidoOcho.canalesSplat == 8 && leidoOcho.splatmap == ocho.splatmap &&
+              leidoOcho.heightmap == ocho.heightmap && leidoOcho.holemap == ocho.holemap,
+          "round-trip .ftern v2 con 8 canales de splatmap");
+    const auto descOcho = assets::describirTerreno(archivoOcho, error);
+    check(!descOcho.is_null() && descOcho.value("version", 0) == 2 &&
+              descOcho.value("splatChannels", 0) == 8 &&
+              descOcho["layerCoveragePercent"].value("layer6", 0.0) > 99.0,
+          "describirTerreno informa los canales y la cobertura de las capas extra");
+    ocho.canalesSplat = 6;
+    check(!assets::guardarTerrenoFtern(archivoOcho, ocho, error),
+          "los canales del splatmap tienen que ser multiplo de 4");
+
     // 4. Redimensionamiento dinamico (65 -> 129) preservando rango y huecos.
     assets::DatosTerrenoAsset redim;
     check(assets::redimensionarTerreno(t1, 129, redim, error),
