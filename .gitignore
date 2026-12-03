@@ -1,0 +1,51 @@
+# Directorios de build
+build/
+build-*/
+out/
+
+# Artefactos de compilacion C/C++
+*.obj
+*.o
+*.a
+*.lib
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Artefactos de CMake y CTest
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+Testing/
+
+# Python / entornos virtuales (pipelines pesados o IA)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Pesos, modelos y caches de IA (no versionados)
+models/
+weights/
+checkpoints/
+*.gguf
+*.safetensors
+*.onnx
+*.ckpt
+*.pt
+*.pth
+*.bin
+
+# IDE
+.vscode/
+.idea/
+*.user
+
+# Trabajo local y agentes (no versionado)
+.local/
+.agentes/
+.swarm/
