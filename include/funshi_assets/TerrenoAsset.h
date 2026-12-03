@@ -21,11 +21,14 @@ namespace funshi::assets {
 
 constexpr int kResolucionTerrenoMin = 33;
 constexpr int kResolucionTerrenoMax = 4097;
+constexpr int kCanalesSplatMax = 1024;
 
 // Datos completos de un terreno estilo Unity en memoria.
 // - heightmap: resolucion x resolucion en 16 bits (0..65535).
-// - splatmap: resolucionSplat x resolucionSplat x 4 canales RGBA8 normalizados
-//   (R = suelo/pasto, G = roca/acantilado, B = arena/cauce, A = nieve/cumbre).
+// - splatmap: resolucionSplat x resolucionSplat x canalesSplat pesos de 8 bits
+//   normalizados (suman 255 en cada texel), un canal por capa de pintura. El
+//   generador produce 4 (pasto, roca, arena/cauce, nieve); un editor puede
+//   agregar mas capas de a grupos de 4.
 // - holemap: (resolucion - 1) x (resolucion - 1) en R8 (255 = solido, 0 = hueco).
 // - mapaFlujo: resolucion x resolucion en R8 (caudal acumulado de erosion).
 // - mapaVegetacion: resolucion x resolucion en R8 (densidad sugerida de follaje).
@@ -34,6 +37,8 @@ struct DatosTerrenoAsset {
     float tamanoMundo[3] = {256.0f, 60.0f, 256.0f};
     int resolucionSplat = 256;
     int tamanoChunk = 64;
+    // Canales del splatmap por texel: multiplo de 4 entre 4 y kCanalesSplatMax.
+    int canalesSplat = 4;
 
     std::vector<std::uint16_t> heightmap;
     std::vector<std::uint8_t> splatmap;
@@ -122,7 +127,10 @@ bool generarTerreno(const ParametrosGeneracionTerreno& params, DatosTerrenoAsset
 bool redimensionarTerreno(const DatosTerrenoAsset& origen, int nuevaResolucion,
                           DatosTerrenoAsset& destino, std::string& error);
 
-// Formato binario portable .ftern (cabecera FTRN v1 + bloques comprimidos con miniz).
+// Formato binario portable .ftern (cabecera FTRN + bloques comprimidos con
+// miniz). Con 4 canales de splatmap se escribe la v1 (legible por versiones
+// anteriores); con mas, la v2, que agrega la cantidad de canales a la cabecera.
+// La lectura acepta las dos.
 bool guardarTerrenoFtern(const std::filesystem::path& destino, const DatosTerrenoAsset& datos,
                          std::string& error);
 bool cargarTerrenoFtern(const std::filesystem::path& archivo, DatosTerrenoAsset& datos,
@@ -137,6 +145,7 @@ bool importarHeightmapRaw16(const std::filesystem::path& archivo, int resolucion
 // Exportaciones PNG utiles para inspeccion visual o uso directo como texturas.
 bool exportarPreviewTerrenoPng(const std::filesystem::path& destino, const DatosTerrenoAsset& datos,
                                std::string& error);
+// El PNG del splatmap lleva los 4 primeros canales (RGBA).
 bool exportarSplatmapPng(const std::filesystem::path& destino, const DatosTerrenoAsset& datos,
                          std::string& error);
 bool exportarHeightmapPng8(const std::filesystem::path& destino, const DatosTerrenoAsset& datos,
