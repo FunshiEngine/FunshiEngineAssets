@@ -386,4 +386,262 @@ nlohmann::json describirImagen(const fs::path& archivo, std::string& error) {
     return out;
 }
 
+nlohmann::json cortarSpritesheet(const fs::path& origen, const OpcionesCorteSpritesheet& opciones,
+                                 const fs::path& directorioSalida, std::string& error) {
+    std::ifstream entrada(origen, std::ios::binary);
+    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(entrada)), std::istreambuf_iterator<char>());
+    if (bytes.empty()) {
+        error = "no se pudo leer la imagen origen";
+        return nullptr;
+    }
+    int ancho = 0, alto = 0, canales = 0;
+    unsigned char* datos = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &ancho, &alto,
+                                                 &canales, 4);
+    if (!datos) {
+        const char* motivo = stbi_failure_reason();
+        error = std::string("no se pudo decodificar la imagen") + (motivo ? std::string(": ") + motivo : "");
+        return nullptr;
+    }
+    std::unique_ptr<unsigned char, void (*)(void*)> liberar(datos, stbi_image_free);
+
+    const int margin = std::max(0, opciones.margin);
+    const int spacing = std::max(0, opciones.spacing);
+    const int utilW = ancho - 2 * margin;
+    const int utilH = alto - 2 * margin;
+    if (utilW < 1 || utilH < 1) {
+        error = "el margen excede las dimensiones de la imagen";
+        return nullptr;
+    }
+
+    int cols = opciones.cols;
+    int rows = opciones.rows;
+    int cellW = opciones.cellWidth;
+    int cellH = opciones.cellHeight;
+
+    if (cols > 0) {
+        cellW = (utilW - spacing * (cols - 1)) / cols;
+    } else if (cellW > 0) {
+        cols = (utilW + spacing) / (cellW + spacing);
+    } else {
+        error = "especifica cols (>0) o cellWidth (>0)";
+        return nullptr;
+    }
+
+    if (rows > 0) {
+        cellH = (utilH - spacing * (rows - 1)) / rows;
+    } else if (cellH > 0) {
+        rows = (utilH + spacing) / (cellH + spacing);
+    } else {
+        error = "especifica rows (>0) o cellHeight (>0)";
+        return nullptr;
+    }
+
+    if (cols < 1 || rows < 1 || cellW < 1 || cellH < 1) {
+        error = "la grilla resultante no tiene celdas validas";
+        return nullptr;
+    }
+
+    if (opciones.escribirPngs && directorioSalida.empty()) {
+        error = "directorioSalida es obligatorio cuando escribirPngs=true";
+        return nullptr;
+    }
+
+    const std::string prefijo = opciones.prefijo.empty() ? "frame" : opciones.prefijo;
+    const auto redondear = [](double v) { return std::round(v * 100000.0) / 100000.0; };
+
+    nlohmann::json frames = nlohmann::json::array();
+    std::vector<std::uint8_t> subBuffer;
+    if (opciones.escribirPngs) {
+        subBuffer.resize(static_cast<std::size_t>(cellW) * static_cast<std::size_t>(cellH) * 4);
+    }
+
+    int idx = 0;
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            const int x0 = margin + c * (cellW + spacing);
+            const int y0 = margin + r * (cellH + spacing);
+            if (x0 + cellW > ancho || y0 + cellH > alto) {
+                ++idx;
+                continue;
+            }
+            bool vacio = true;
+            for (int y = 0; y < cellH; ++y) {
+                const unsigned char* srcRow =
+                    datos + (static_cast<std::size_t>(y0 + y) * static_cast<std::size_t>(ancho) +
+                             static_cast<std::size_t>(x0)) * 4;
+                if (vacio) {
+                    for (int x = 0; x < cellW; ++x) {
+                        if (srcRow[x * 4 + 3] > 0) {
+                            vacio = false;
+                            break;
+                        }
+                    }
+                }
+                if (opciones.escribirPngs) {
+                    std::copy_n(srcRow, static_cast<std::size_t>(cellW) * 4,
+                                subBuffer.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(cellW) * 4);
+                }
+            }
+            if (opciones.omitirVacios && vacio) {
+                ++idx;
+                continue;
+            }
+
+            const double u0 = static_cast<double>(x0) / static_cast<double>(ancho);
+            const double v0 = static_cast<double>(y0) / static_cast<double>(alto);
+            const double u1 = static_cast<double>(x0 + cellW) / static_cast<double>(ancho);
+            const double v1 = static_cast<double>(y0 + cellH) / static_cast<double>(alto);
+
+            nlohmann::json frame = {
+                {"index", idx},
+                {"col", c},
+                {"row", r},
+                {"x", x0},
+                {"y", y0},
+                {"width", cellW},
+                {"height", cellH},
+                {"uvRect", {redondear(u0), redondear(v0), redondear(u1), redondear(v1)}},
+                {"empty", vacio},
+            };
+
+            if (opciones.escribirPngs) {
+                const fs::path destino = directorioSalida / (prefijo + "_" + std::to_string(idx) + ".png");
+                if (!guardarPngRgba(destino, cellW, cellH, subBuffer.data(), error)) {
+                    return nullptr;
+                }
+                frame["file"] = destino.string();
+            }
+
+            frames.push_back(std::move(frame));
+            ++idx;
+        }
+    }
+
+    return {
+        {"width", ancho},
+        {"height", alto},
+        {"cols", cols},
+        {"rows", rows},
+        {"cellWidth", cellW},
+        {"cellHeight", cellH},
+        {"margin", margin},
+        {"spacing", spacing},
+        {"totalCells", cols * rows},
+        {"frameCount", static_cast<int>(frames.size())},
+        {"frames", std::move(frames)},
+    };
+}
+
+nlohmann::json validarTilesetJson(const fs::path& archivoTileset, std::string& error) {
+    std::ifstream in(archivoTileset, std::ios::binary);
+    if (!in.is_open()) {
+        error = "no se pudo abrir el archivo tileset: " + archivoTileset.string();
+        return nullptr;
+    }
+    const std::string contenido((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto j = nlohmann::json::parse(contenido, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        error = "el archivo no es un objeto JSON valido";
+        return nullptr;
+    }
+
+    nlohmann::json errores = nlohmann::json::array();
+    nlohmann::json advertencias = nlohmann::json::array();
+
+    const int tileW = j.contains("tilewidth") && j["tilewidth"].is_number_integer()
+                          ? j["tilewidth"].get<int>()
+                          : 0;
+    const int tileH = j.contains("tileheight") && j["tileheight"].is_number_integer()
+                          ? j["tileheight"].get<int>()
+                          : 0;
+    if (tileW <= 0) errores.push_back("tilewidth ausente o <= 0");
+    if (tileH <= 0) errores.push_back("tileheight ausente o <= 0");
+
+    const std::string imagenStr = j.contains("image") && j["image"].is_string()
+                                      ? j["image"].get<std::string>()
+                                      : std::string();
+    if (imagenStr.empty()) errores.push_back("campo 'image' ausente o vacio");
+
+    const int margin = std::max(0, j.value("margin", 0));
+    const int spacing = std::max(0, j.value("spacing", 0));
+
+    fs::path rutaImagen;
+    int imgW = 0, imgH = 0, comp = 0;
+    if (!imagenStr.empty()) {
+        const fs::path rawImg(imagenStr);
+        rutaImagen = rawImg.is_absolute() ? rawImg : (archivoTileset.parent_path() / rawImg);
+        std::error_code ec;
+        if (!fs::exists(rutaImagen, ec) || ec) {
+            errores.push_back("imagen referenciada no existe: " + rutaImagen.string());
+        } else {
+            std::ifstream imgIn(rutaImagen, std::ios::binary);
+            std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(imgIn)),
+                                             std::istreambuf_iterator<char>());
+            if (bytes.empty() ||
+                !stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &imgW, &imgH, &comp)) {
+                errores.push_back("no se pudo leer dimensiones de la imagen: " + rutaImagen.string());
+            }
+        }
+    }
+
+    int expectedCols = 0;
+    int expectedRows = 0;
+    int expectedCount = 0;
+    if (imgW > 0 && imgH > 0 && tileW > 0 && tileH > 0) {
+        if (j.contains("imagewidth") && j["imagewidth"].is_number_integer() &&
+            j["imagewidth"].get<int>() != imgW) {
+            errores.push_back("imagewidth (" + std::to_string(j["imagewidth"].get<int>()) +
+                              ") no coincide con el ancho real (" + std::to_string(imgW) + ")");
+        }
+        if (j.contains("imageheight") && j["imageheight"].is_number_integer() &&
+            j["imageheight"].get<int>() != imgH) {
+            errores.push_back("imageheight (" + std::to_string(j["imageheight"].get<int>()) +
+                              ") no coincide con el alto real (" + std::to_string(imgH) + ")");
+        }
+        const int utilW = imgW - 2 * margin;
+        const int utilH = imgH - 2 * margin;
+        if (utilW < tileW || utilH < tileH) {
+            errores.push_back("la imagen es mas pequena que un tile considerando margin");
+        } else {
+            expectedCols = (utilW + spacing) / (tileW + spacing);
+            expectedRows = (utilH + spacing) / (tileH + spacing);
+            expectedCount = expectedCols * expectedRows;
+
+            const int sobranteW = utilW - (expectedCols * tileW + std::max(0, expectedCols - 1) * spacing);
+            const int sobranteH = utilH - (expectedRows * tileH + std::max(0, expectedRows - 1) * spacing);
+            if (sobranteW != 0 || sobranteH != 0) {
+                advertencias.push_back("la imagen tiene pixeles sobrantes fuera de la grilla (" +
+                                       std::to_string(sobranteW) + "x" + std::to_string(sobranteH) + ")");
+            }
+            if (j.contains("columns") && j["columns"].is_number_integer() &&
+                j["columns"].get<int>() != expectedCols) {
+                errores.push_back("columns (" + std::to_string(j["columns"].get<int>()) +
+                                  ") no coincide con las columnas reales (" + std::to_string(expectedCols) + ")");
+            }
+            if (j.contains("tilecount") && j["tilecount"].is_number_integer() &&
+                j["tilecount"].get<int>() != expectedCount) {
+                advertencias.push_back("tilecount (" + std::to_string(j["tilecount"].get<int>()) +
+                                       ") difiere del total calculado (" + std::to_string(expectedCount) + ")");
+            }
+        }
+    }
+
+    return {
+        {"valid", errores.empty()},
+        {"errors", std::move(errores)},
+        {"warnings", std::move(advertencias)},
+        {"tilewidth", tileW},
+        {"tileheight", tileH},
+        {"margin", margin},
+        {"spacing", spacing},
+        {"image", imagenStr},
+        {"resolvedImage", rutaImagen.string()},
+        {"imageWidth", imgW},
+        {"imageHeight", imgH},
+        {"expectedColumns", expectedCols},
+        {"expectedRows", expectedRows},
+        {"expectedTileCount", expectedCount},
+    };
+}
+
 }  // namespace funshi::assets

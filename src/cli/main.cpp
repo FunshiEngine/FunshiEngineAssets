@@ -77,9 +77,10 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
     if (cmd == "help") {
         std::cout << respuestaOk({
                          {"commands",
-                          {"image.create", "image.info", "texture.create", "material.create",
-                           "skybox.create", "mesh.create", "sound.create", "sound.info",
-                           "music.create", "terrain.generate", "terrain.info", "terrain.resize",
+                          {"image.create", "image.info", "sprite.slice", "tileset.validate",
+                           "texture.create", "material.create", "skybox.create", "mesh.create",
+                           "sound.create", "sound.info", "music.create",
+                           "terrain.generate", "terrain.info", "terrain.resize",
                            "version", "help"}},
                      })
                          .dump(2)
@@ -101,6 +102,44 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
             return 1;
         }
         std::cout << respuestaOk({{"output", ruta.string()}, {"image", info}}).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "sprite.slice") {
+        const fs::path origen = args.contains("input") && args["input"].is_string()
+                                    ? fs::path(args["input"].get<std::string>())
+                                    : ruta;
+        assets::OpcionesCorteSpritesheet opts;
+        opts.cols = args.value("cols", 0);
+        opts.rows = args.value("rows", 0);
+        opts.cellWidth = args.value("cellWidth", 0);
+        opts.cellHeight = args.value("cellHeight", 0);
+        opts.margin = args.value("margin", 0);
+        opts.spacing = args.value("spacing", 0);
+        opts.omitirVacios = args.value("skipEmpty", false);
+        opts.escribirPngs = args.value("writeFiles", false);
+        opts.prefijo = args.value("prefix", std::string("frame"));
+        const fs::path dirSalida = args.contains("outputDir") && args["outputDir"].is_string()
+                                       ? fs::path(args["outputDir"].get<std::string>())
+                                       : (args.contains("output") && args["output"].is_string()
+                                              ? fs::path(args["output"].get<std::string>())
+                                              : fs::path());
+        const auto res = assets::cortarSpritesheet(origen, opts, dirSalida, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("slice_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "tileset.validate") {
+        const auto res = assets::validarTilesetJson(ruta, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("read_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
         return 0;
     }
 

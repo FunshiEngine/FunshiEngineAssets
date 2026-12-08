@@ -75,6 +75,69 @@ void probarImagenes() {
     check(funshi::recursos::crearImagen(aliasArchivo, 24, 24, funshi::recursos::FormaImagen::Marco,
                                         rojo, fondo, error, opts),
           "alias funshi::recursos mantiene compatibilidad de API");
+
+    // Corte de spritesheet (4x2) con exportacion de PNGs y omitirVacios.
+    const fs::path sheet = tmp.ruta / "hoja.png";
+    std::vector<std::uint8_t> pix(64u * 32u * 4u, 0u);
+    // Pintamos solo la celda (1, 0) [x=16..31, y=0..15] y la celda (0, 1) [x=0..15, y=16..31].
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 16; x < 32; ++x) {
+            auto* p = &pix[(static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u];
+            p[0] = 255; p[3] = 255;
+        }
+    }
+    for (int y = 16; y < 32; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            auto* p = &pix[(static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u];
+            p[1] = 255; p[3] = 255;
+        }
+    }
+    check(assets::guardarPngRgba(sheet, 64, 32, pix.data(), error), "crea hoja 64x32 para slice");
+
+    assets::OpcionesCorteSpritesheet sliceOpts;
+    sliceOpts.cols = 4;
+    sliceOpts.rows = 2;
+    sliceOpts.omitirVacios = true;
+    sliceOpts.escribirPngs = true;
+    sliceOpts.prefijo = "hero";
+    const fs::path outDir = tmp.ruta / "cortes";
+    const auto sliceRes = assets::cortarSpritesheet(sheet, sliceOpts, outDir, error);
+    check(!sliceRes.is_null() && sliceRes.value("totalCells", 0) == 8 &&
+              sliceRes.value("frameCount", 0) == 2 &&
+              sliceRes["frames"][0].value("index", -1) == 1 &&
+              fs::exists(outDir / "hero_1.png") && fs::exists(outDir / "hero_4.png"),
+          "cortarSpritesheet calcula uvRect, omite vacios y exporta PNGs");
+
+    // Validacion de tileset JSON (valido y con desajuste).
+    const fs::path tilesetOk = tmp.ruta / "mundo.json";
+    {
+        std::ofstream f(tilesetOk);
+        f << nlohmann::json({{"tilewidth", 16},
+                             {"tileheight", 16},
+                             {"image", "hoja.png"},
+                             {"imagewidth", 64},
+                             {"imageheight", 32},
+                             {"columns", 4},
+                             {"tilecount", 8}})
+                 .dump(2);
+    }
+    const auto valOk = assets::validarTilesetJson(tilesetOk, error);
+    check(!valOk.is_null() && valOk.value("valid", false) &&
+              valOk.value("expectedColumns", 0) == 4 && valOk.value("expectedTileCount", 0) == 8,
+          "validarTilesetJson acepta un tileset consistente");
+
+    const fs::path tilesetBad = tmp.ruta / "malo.json";
+    {
+        std::ofstream f(tilesetBad);
+        f << nlohmann::json({{"tilewidth", 16},
+                             {"tileheight", 16},
+                             {"image", "hoja.png"},
+                             {"columns", 9}})
+                 .dump(2);
+    }
+    const auto valBad = assets::validarTilesetJson(tilesetBad, error);
+    check(!valBad.is_null() && !valBad.value("valid", true) && !valBad["errors"].empty(),
+          "validarTilesetJson detecta columnas inconsistentes");
 }
 
 void probarTexturasYSkybox() {
