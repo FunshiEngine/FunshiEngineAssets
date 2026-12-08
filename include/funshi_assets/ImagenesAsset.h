@@ -58,6 +58,32 @@ bool crearImagen(const std::filesystem::path& destino, int ancho, int alto, Form
 // La vista usa una letra por color dominante y "." para lo transparente.
 nlohmann::json describirImagen(const std::filesystem::path& archivo, std::string& error);
 
+// Opciones para cortar una hoja de sprites en grilla o por tamano de celda.
+struct OpcionesCorteSpritesheet {
+    int cols = 0;           // >0 divide el ancho util en cols columnas
+    int rows = 0;           // >0 divide el alto util en rows filas
+    int cellWidth = 0;      // alternativa a cols: ancho de cada celda en pixeles
+    int cellHeight = 0;     // alternativa a rows: alto de cada celda en pixeles
+    int margin = 0;         // margen exterior en pixeles
+    int spacing = 0;        // separacion entre celdas en pixeles
+    bool omitirVacios = false;
+    bool escribirPngs = false;
+    std::string prefijo = "frame";
+};
+
+// Analiza (y opcionalmente exporta a PNG) los fotogramas de una hoja de sprites.
+// Devuelve null en caso de error; si tiene exito devuelve metadata y uvRect [u0,v0,u1,v1]
+// listos para SpriteRenderer / Animador2D.
+nlohmann::json cortarSpritesheet(const std::filesystem::path& origen,
+                                 const OpcionesCorteSpritesheet& opciones,
+                                 const std::filesystem::path& directorioSalida,
+                                 std::string& error);
+
+// Valida la integridad de un archivo JSON de tileset estilo Tiled:
+// campos obligatorios, existencia y tamano real de la imagen referenciada,
+// coherencia de columns/tilecount y divisibilidad por tilewidth/tileheight.
+nlohmann::json validarTilesetJson(const std::filesystem::path& archivoTileset, std::string& error);
+
 }  // namespace funshi::assets
 
 namespace funshi::recursos {
