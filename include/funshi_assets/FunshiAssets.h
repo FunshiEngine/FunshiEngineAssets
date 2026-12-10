@@ -7,8 +7,11 @@
 #define FUNSHI_ASSETS_UMBRELLA_H
 
 #include "funshi_assets/GeneradorMallas.h"
+#include "funshi_assets/IaAssetsBridge.h"
 #include "funshi_assets/ImagenesAsset.h"
 #include "funshi_assets/MusicaAsset.h"
+#include "funshi_assets/PixelArtAsset.h"
+#include "funshi_assets/RegistroAssets.h"
 #include "funshi_assets/SonidosAsset.h"
 #include "funshi_assets/TerrenoAsset.h"
 #include "funshi_assets/TexturasProcedurales.h"

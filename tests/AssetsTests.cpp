@@ -371,6 +371,168 @@ void probarTerrenos() {
           "exportarHeightmapPng8 genera heightmap PNG");
 }
 
+void probarPixelArtYRegistro() {
+    CarpetaTemporal tmp("funshi_assets_pixel");
+    std::string error;
+
+    // 1. Hex y presets de paleta.
+    assets::ColorRgb8 col;
+    check(assets::parsearColorHex("#f77622", col) && col.r == 0xf7 && col.g == 0x76 && col.b == 0x22 &&
+              assets::colorAHex(col) == "#f77622",
+          "parsearColorHex y colorAHex hacen round-trip exacto");
+    std::vector<std::string> pal;
+    check(assets::paletaPreset("endesga16", pal) && pal.size() == 16 &&
+              assets::nombresPresetsPaleta().size() >= 5,
+          "presets de paleta disponibles y validos");
+
+    // 2. Renderizado determinista de lienzo con primitivas, outline, mirror y preview.
+    const fs::path spritePng = tmp.ruta / "espada.png";
+    const fs::path previewPng = tmp.ruta / "espada_preview.png";
+    nlohmann::json spec = {
+        {"width", 16},
+        {"height", 16},
+        {"palette", {"#181425", "#8b9bb4", "#e43b44", "#feae34", "#63c74d"}},
+        {"ops",
+         {
+             {{"op", "fill_rect"}, {"x1", 2}, {"y1", 2}, {"x2", 5}, {"y2", 12}, {"color", 1}},
+             {{"op", "line"}, {"x1", 6}, {"y1", 3}, {"x2", 7}, {"y2", 12}, {"color", 2}},
+             {{"op", "circle"}, {"cx", 4}, {"cy", 4}, {"radius", 2}, {"fill", true}, {"color", 3}},
+             {{"op", "voronoi"}, {"x1", 2}, {"y1", 8}, {"x2", 6}, {"y2", 12}, {"colors", {1, 4}}, {"numPoints", 4}, {"seed", 7}},
+             {{"op", "mirror"}, {"axis", "horizontal"}},
+             {{"op", "outline"}, {"color", 0}},
+         }},
+        {"previewOutput", previewPng.string()},
+        {"previewSize", 128},
+        {"previewGrid", true},
+        {"includeGrid", true},
+        {"includePixelData", true},
+    };
+    const auto r1 = assets::renderizarCanvasPixelArt(spritePng, spec, error);
+    check(!r1.is_null() && fs::exists(spritePng) && fs::exists(previewPng) &&
+              r1.value("opsApplied", 0) == 6 && r1["grid"].size() == 16 &&
+              r1["pixelData"].size() == 16,
+          "renderizarCanvasPixelArt ejecuta primitivas, preview y grilla ASCII");
+    // Determinismo: segunda corrida produce exactamente la misma matriz pixelData.
+    const auto r2 = assets::renderizarCanvasPixelArt(tmp.ruta / "espada2.png", spec, error);
+    check(!r2.is_null() && r1["pixelData"] == r2["pixelData"],
+          "renderizarCanvasPixelArt es 100% determinista");
+
+    // 3. Downscale 8x CellMode (simulando salida de Pixel Art XL 64x64 -> 8x8 con ruido de 1px).
+    const fs::path raw64 = tmp.ruta / "sdxl_64.png";
+    std::vector<std::uint8_t> rgba64(64u * 64u * 4u, 255u);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const int gx = x / 8;
+            const int gy = y / 8;
+            const bool borde = (gx == 0 || gx == 7 || gy == 0 || gy == 7);
+            std::uint8_t r = borde ? 240 : 40;
+            std::uint8_t g = borde ? 240 : 180;
+            std::uint8_t b = borde ? 240 : 60;
+            // Inyectar ruido aislado en la esquina de cada celda 8x8: CellMode debe ignorarlo.
+            if ((x % 8) == 0 && (y % 8) == 0 && !borde) {
+                r = 255; g = 0; b = 255;
+            }
+            auto* p = &rgba64[(static_cast<std::size_t>(y) * 64u + static_cast<std::size_t>(x)) * 4u];
+            p[0] = r; p[1] = g; p[2] = b; p[3] = 255;
+        }
+    }
+    check(assets::guardarPngRgba(raw64, 64, 64, rgba64.data(), error),
+          "guardarPngRgba crea imagen sintetica 64x64 para prueba de cuantizacion");
+
+    const auto palExtraida = assets::extraerPaleta(raw64, 4, error);
+    check(!palExtraida.is_null() && palExtraida.value("count", 0) >= 2 &&
+              palExtraida.value("count", 0) <= 4,
+          "extraerPaleta Median-Cut devuelve colores dominantes");
+
+    const fs::path quant8 = tmp.ruta / "quant_8x8.png";
+    assets::OpcionesCuantizacionPixelArt qOpts;
+    qOpts.scaleFactor = 8;
+    qOpts.modo = assets::ModoCuantizacion::CellMode;
+    qOpts.maxColors = 4;
+    qOpts.limpiezaFondo = assets::LimpiezaFondo::BorderFlood;
+    qOpts.toleranciaFondo = 20;
+    qOpts.incluirPixelData = true;
+    const auto qRes = assets::cuantizarPixelArt(raw64, quant8, qOpts, error);
+    check(!qRes.is_null() && qRes.value("width", 0) == 8 && qRes.value("height", 0) == 8 &&
+              fs::exists(quant8),
+          "cuantizarPixelArt reduce 8x con CellMode y BorderFlood");
+    // Borde exterior transparente (-1) e interior opaco (>= 0).
+    check(!qRes.is_null() && qRes["pixelData"][0][0].get<int>() == -1 &&
+              qRes["pixelData"][3][3].get<int>() >= 0,
+          "BorderFlood limpia el borde y preserva el interior limpio de ruido");
+
+    // 4. Autotiles 16 variantes + spritesheet 4x4 + JSON Tiled validado por validarTilesetJson.
+    const fs::path tileBase = tmp.ruta / "bloque_base.png";
+    nlohmann::json tileSpec = {
+        {"width", 16},
+        {"height", 16},
+        {"palettePreset", "terreno16"},
+        {"ops",
+         {
+             {{"op", "fill_rect"}, {"x1", 0}, {"y1", 0}, {"x2", 15}, {"y2", 15}, {"color", 3}},
+             {{"op", "noise_rect"}, {"x1", 0}, {"y1", 0}, {"x2", 15}, {"y2", 15}, {"colors", {2, 3, 4}}, {"seed", 11}},
+         }},
+    };
+    check(!assets::renderizarCanvasPixelArt(tileBase, tileSpec, error).is_null(),
+          "tile base 16x16 creado para autotiles");
+
+    assets::OpcionesAutotile16 atOpts;
+    atOpts.prefijo = "tierra";
+    atOpts.nombreTileset = "tierra_autotile";
+    atOpts.directorioIndividuales = tmp.ruta / "tiles";
+    atOpts.rutaSpritesheet = tmp.ruta / "tierra_sheet.png";
+    atOpts.rutaTilesetJson = tmp.ruta / "tierra_sheet.json";
+    const auto atRes = assets::generarAutotiles16(tileBase, atOpts, error);
+    check(!atRes.is_null() && atRes.value("variantCount", 0) == 16 &&
+              atRes["files"].size() == 16 && fs::exists(atOpts.rutaSpritesheet) &&
+              fs::exists(atOpts.rutaTilesetJson),
+          "generarAutotiles16 genera 16 PNGs, spritesheet 4x4 y JSON Tiled");
+
+    const auto valTiled = assets::validarTilesetJson(atOpts.rutaTilesetJson, error);
+    check(!valTiled.is_null() && valTiled.value("valid", false) &&
+              valTiled.value("expectedTileCount", 0) == 16 && valTiled.value("expectedColumns", 0) == 4,
+          "el tileset JSON generado por generarAutotiles16 pasa validarTilesetJson");
+
+    // 5. Registro atomico de FunshiAssets en FUNSHI_HOME/registry/assets.json.
+    const fs::path fakeHome = tmp.ruta / "funshi_home";
+    check(assets::registrarAssetsEnEcosistema(tmp.ruta / "FunshiAssets", "0.2.0", fakeHome, error),
+          "registrarAssetsEnEcosistema escribe registry/assets.json");
+    const fs::path regFile = fakeHome / "registry" / "assets.json";
+    check(fs::exists(regFile), "registry/assets.json existe en disco");
+    if (fs::exists(regFile)) {
+        std::ifstream f(regFile);
+        const auto j = nlohmann::json::parse(f, nullptr, false);
+        check(!j.is_discarded() && j.value("schemaVersion", 0) == 1 &&
+                  j.value("tool", "") == "assets" && j.value("transport", "") == "jsonl-stdio",
+              "registry/assets.json cumple el contrato FUNSHI_HOME v1");
+    }
+
+    // 6. Descubrimiento de worker headless de FunshiEngineAI (`registry/ai.json`).
+    const fs::path fakeAi = tmp.ruta / "fake_ai_worker.sh";
+    {
+        std::ofstream f(fakeAi);
+        f << "#!/bin/sh\necho '{\"id\":1,\"ok\":true,\"result\":{\"worker\":\"FunshiEngineAI\",\"mode\":\"agent\"}}'\n";
+    }
+    {
+        std::ofstream f(fakeHome / "registry" / "ai.json");
+        nlohmann::json aiReg = {
+            {"schemaVersion", 1},
+            {"tool", "ai"},
+            {"version", "1.2.0"},
+            {"executable", fakeAi.string()},
+            {"command", fakeAi.string()},
+            {"args", {"--asset-worker"}},
+            {"transport", "jsonl-stdio"},
+            {"capabilities", {"pixel.agent", "pixel.diffusion", "pixel.hybrid"}},
+        };
+        f << aiReg.dump(2);
+    }
+    assets::RegistroWorkerAi worker;
+    check(assets::descubrirWorkerAi(fakeHome, worker, error) &&
+              worker.transport == "jsonl-stdio" && worker.capabilities.size() == 3,
+          "descubrirWorkerAi lee registry/ai.json con --asset-worker y capabilities");
+}
+
 }  // namespace
 
 int main() {
@@ -379,6 +541,7 @@ int main() {
     probarMallas();
     probarSonidosYMusica();
     probarTerrenos();
+    probarPixelArtYRegistro();
 
     if (gFallos > 0) {
         std::cerr << gFallos << " pruebas fallaron.\n";

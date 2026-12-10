@@ -8,7 +8,7 @@
 
 ---
 
-`FunshiEngineAssets` centraliza la generación e inspección de recursos del ecosistema [FunshiEngine](https://github.com/FunshiEngine): imágenes 2D en PNG, texturas procedurales y paquetes PBR, cubemaps de Skybox, mallas 3D paramétricas en `.obj`, terrenos procedurales con erosión física (`.ftern`), efectos de sonido WAV y síntesis musical multi-pista.
+`FunshiEngineAssets` centraliza la generación e inspección de recursos del ecosistema [FunshiEngine](https://github.com/FunshiEngine): imágenes 2D en PNG, motor determinista de pixel art (lienzo indexado por paleta, primitivas, cuantización 8×/`cell_mode`, extracción Median-Cut y 16 variantes autotile con JSON Tiled), texturas procedurales y paquetes PBR, cubemaps de Skybox, mallas 3D paramétricas en `.obj`, terrenos procedurales con erosión física (`.ftern`), efectos de sonido WAV y síntesis musical multi-pista.
 
 Al vivir en un repositorio independiente, permite aislar tanto los generadores procedurales actuales como futuros pipelines pesados o asistidos por IA (`src/ia/`) sin acoplar dependencias al núcleo de `FunshiEngineOpenGL` ni a `FunshiEngineCLI`.
 
@@ -48,7 +48,8 @@ cmake --build build -j$(nproc)
 |---|---|---|
 | `FUNSHI_ASSETS_BUILD_CLI` | `ON` (standalone) / `OFF` (embebido) | Compilar el ejecutable standalone `FunshiAssets` |
 | `FUNSHI_ASSETS_BUILD_TESTS` | `ON` (standalone) / `OFF` (embebido) | Compilar la suite de pruebas unitarias con CTest |
-| `FUNSHI_ASSETS_ENABLE_AI` | `OFF` | Habilitar futuros backends pesados o asistidos por IA |
+| `FUNSHI_ASSETS_ENABLE_AI` | `OFF` | Habilitar puente JSONL hacia el worker headless `FunshiEngineAI --asset-worker` (`registry/ai.json`) |
+| `FUNSHI_ASSETS_BUNDLE_MINIZ` | `ON` | Compilar `miniz` si el proyecto padre no define `funshi_miniz` |
 | `FUNSHI_ASSETS_BUNDLE_STB_IMPL` | `ON` (`OFF` si existe `funshi_engine`) | Compilar `stb_image_impl.cpp` dentro de `funshi_assets` |
 
 ---
@@ -63,8 +64,12 @@ cmake --build build -j$(nproc)
 echo '{"command":"mesh.create","args":{"output":"/tmp/caja.obj","primitive":"box","size":[2,1,2],"overwrite":true}}' \
   | ./build/FunshiAssets --request
 
-# Generar un sprite PNG circular e inspeccionarlo
-echo '{"command":"image.create","args":{"output":"/tmp/pelota.png","shape":"circle","width":32,"color":"rojo","overwrite":true}}' \
+# Registrar el binario en <FUNSHI_HOME>/registry/assets.json y abrir sesion JSONL persistente
+./build/FunshiAssets --register
+./build/FunshiAssets --serve-jsonl
+
+# Generar un sprite de pixel art con paleta exacta y grilla ASCII
+echo '{"command":"pixel.render","args":{"output":"/tmp/espada.png","width":16,"height":16,"palettePreset":"endesga16","ops":[{"op":"line","x1":3,"y1":12,"x2":12,"y2":3,"color":4},{"op":"outline","color":0}],"overwrite":true}}' \
   | ./build/FunshiAssets --request
 ```
 

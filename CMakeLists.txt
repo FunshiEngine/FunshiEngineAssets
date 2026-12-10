@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(FunshiEngineAssets VERSION 0.1.0 LANGUAGES C CXX)
+project(FunshiEngineAssets VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,9 +24,10 @@ endif()
 option(FUNSHI_ASSETS_BUNDLE_STB_IMPL "Compilar la implementacion de stb_image dentro de funshi_assets" ${_funshi_assets_stb_default})
 
 # miniz: reutiliza el target del motor si ya existe en el arbol padre.
+option(FUNSHI_ASSETS_BUNDLE_MINIZ "Compilar miniz dentro de funshi_assets si funshi_miniz no existe" ON)
 if(TARGET funshi_miniz)
     set(_funshi_assets_miniz_target funshi_miniz)
-else()
+elseif(FUNSHI_ASSETS_BUNDLE_MINIZ)
     add_library(funshi_assets_miniz STATIC
         extern/miniz/miniz.c
         extern/miniz/miniz_tdef.c
@@ -38,10 +39,15 @@ else()
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/extern/miniz>
     )
     set(_funshi_assets_miniz_target funshi_assets_miniz)
+else()
+    set(_funshi_assets_miniz_target "")
 endif()
 
 set(FUNSHI_ASSETS_SOURCES
     src/imagenes/ImagenesAsset.cpp
+    src/imagenes/PixelArtAsset.cpp
+    src/ecosistema/RegistroAssets.cpp
+    src/ia/IaAssetsBridge.cpp
     src/texturas/TexturasProcedurales.cpp
     src/mallas/GeneradorMallas.cpp
     src/audio/SonidosAsset.cpp
@@ -68,6 +74,10 @@ target_include_directories(funshi_assets
 )
 
 target_link_libraries(funshi_assets PUBLIC ${_funshi_assets_miniz_target})
+
+if(FUNSHI_ASSETS_ENABLE_AI)
+    target_compile_definitions(funshi_assets PUBLIC FUNSHI_ASSETS_WITH_AI=1)
+endif()
 
 if(MSVC)
     target_compile_options(funshi_assets PRIVATE /W3)

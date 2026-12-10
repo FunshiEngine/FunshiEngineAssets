@@ -22,7 +22,7 @@ namespace {
 namespace fs = std::filesystem;
 namespace assets = funshi::assets;
 
-constexpr const char* kVersion = "0.1.0";
+constexpr const char* kVersion = "0.2.0";
 constexpr int kLadoMaximo = 2048;
 constexpr double kDuracionMaxima = 30.0;
 
@@ -78,6 +78,7 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
         std::cout << respuestaOk({
                          {"commands",
                           {"image.create", "image.info", "sprite.slice", "tileset.validate",
+                           "pixel.render", "pixel.quantize", "pixel.palette", "pixel.tileset",
                            "texture.create", "material.create", "skybox.create", "mesh.create",
                            "sound.create", "sound.info", "music.create",
                            "terrain.generate", "terrain.info", "terrain.resize",
@@ -88,11 +89,168 @@ int ejecutarSolicitud(const nlohmann::json& solicitud) {
         return 0;
     }
 
-    fs::path ruta;
     std::string error;
+
+    // Comandos que no requieren necesariamente el campo 'output'.
+    if (cmd == "pixel.palette") {
+        if (args.value("listPresets", false)) {
+            std::cout << respuestaOk({{"presets", assets::nombresPresetsPaleta()}}).dump(2) << "\n";
+            return 0;
+        }
+        if (args.contains("preset") && args["preset"].is_string() && !args["preset"].get<std::string>().empty()) {
+            std::vector<std::string> hexes;
+            const std::string nombre = args["preset"].get<std::string>();
+            if (!assets::paletaPreset(nombre, hexes)) {
+                std::cout << respuestaError("invalid_request", "Preset de paleta desconocido: " + nombre).dump(2)
+                          << "\n";
+                return 2;
+            }
+            std::cout << respuestaOk({{"preset", nombre}, {"count", hexes.size()}, {"colors", hexes}}).dump(2)
+                      << "\n";
+            return 0;
+        }
+        const std::string inputStr = args.value("input", args.value("path", std::string()));
+        if (inputStr.empty()) {
+            std::cout << respuestaError("invalid_request",
+                                        "Se requiere 'input' (imagen), 'preset' o 'listPresets=true'")
+                             .dump(2)
+                      << "\n";
+            return 2;
+        }
+        const int maxColors = args.value("maxColors", 16);
+        const auto res = assets::extraerPaleta(fs::path(inputStr), maxColors, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("read_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "pixel.tileset") {
+        const std::string inputStr = args.value("input", args.value("baseImage", std::string()));
+        if (inputStr.empty()) {
+            std::cout << respuestaError("invalid_request", "Se requiere 'input' (tile base PNG)").dump(2) << "\n";
+            return 2;
+        }
+        assets::OpcionesAutotile16 opts;
+        opts.prefijo = args.value("prefix", std::string("tile"));
+        opts.nombreTileset = args.value("name", opts.prefijo);
+        opts.esquinasRedondeadas = args.value("roundedCorners", true);
+        if (args.contains("outputDir") && args["outputDir"].is_string()) {
+            opts.directorioIndividuales = fs::path(args["outputDir"].get<std::string>());
+        }
+        if (args.contains("spritesheet") && args["spritesheet"].is_string()) {
+            opts.rutaSpritesheet = fs::path(args["spritesheet"].get<std::string>());
+        } else if (args.contains("output") && args["output"].is_string()) {
+            opts.rutaSpritesheet = fs::path(args["output"].get<std::string>());
+        }
+        if (args.contains("tilesetJson") && args["tilesetJson"].is_string()) {
+            opts.rutaTilesetJson = fs::path(args["tilesetJson"].get<std::string>());
+        }
+        if (!opts.rutaSpritesheet.empty() && !validarSobreescritura(opts.rutaSpritesheet, args, error)) {
+            std::cout << respuestaError("already_exists", error).dump(2) << "\n";
+            return 2;
+        }
+        const auto res = assets::generarAutotiles16(fs::path(inputStr), opts, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
+    }
+
+    fs::path ruta;
     if (!obtenerRutaSalida(args, ruta, error)) {
         std::cout << respuestaError("invalid_request", error).dump(2) << "\n";
         return 2;
+    }
+
+    if (cmd == "pixel.render") {
+        if (!validarSobreescritura(ruta, args, error)) {
+            std::cout << respuestaError("already_exists", error).dump(2) << "\n";
+            return 2;
+        }
+        const auto res = assets::renderizarCanvasPixelArt(ruta, args, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
+    }
+
+    if (cmd == "pixel.quantize") {
+        const std::string inputStr = args.value("input", std::string());
+        if (inputStr.empty()) {
+            std::cout << respuestaError("invalid_request", "Se requiere 'input' (imagen origen)").dump(2) << "\n";
+            return 2;
+        }
+        if (!validarSobreescritura(ruta, args, error)) {
+            std::cout << respuestaError("already_exists", error).dump(2) << "\n";
+            return 2;
+        }
+        assets::OpcionesCuantizacionPixelArt opts;
+        opts.scaleFactor = args.value("scaleFactor", 0);
+        opts.targetWidth = args.value("targetWidth", args.value("width", 0));
+        opts.targetHeight = args.value("targetHeight", args.value("height", 0));
+        opts.maxColors = args.value("maxColors", 16);
+        opts.toleranciaFondo = args.value("bgTolerance", 24);
+        opts.incluirPixelData = args.value("includePixelData", false);
+        opts.incluirGrillaAscii = args.value("includeGrid", false);
+
+        const std::string method = args.value("method", std::string("cell_mode"));
+        if (method == "nearest") {
+            opts.modo = assets::ModoCuantizacion::Nearest;
+        } else if (method == "box" || method == "box_then_quantize") {
+            opts.modo = assets::ModoCuantizacion::BoxThenQuantize;
+        } else {
+            opts.modo = assets::ModoCuantizacion::CellMode;
+        }
+
+        const std::string dist = args.value("distance", std::string("redmean"));
+        opts.metrica = (dist == "rgb") ? assets::MetricaColor::Rgb : assets::MetricaColor::Redmean;
+
+        const std::string dither = args.value("dither", std::string("none"));
+        opts.dither = (dither == "bayer4") ? assets::ModoDither::Bayer4 : assets::ModoDither::Ninguno;
+
+        const std::string rmBg = args.value("removeBackground", std::string("none"));
+        if (rmBg == "border_flood") {
+            opts.limpiezaFondo = assets::LimpiezaFondo::BorderFlood;
+        } else if (rmBg == "chroma_key") {
+            opts.limpiezaFondo = assets::LimpiezaFondo::ChromaKey;
+            if (args.contains("chromaKey") && args["chromaKey"].is_string()) {
+                assets::parsearColorHex(args["chromaKey"].get<std::string>(), opts.chromaKey);
+            }
+        }
+
+        if (args.contains("palette") && args["palette"].is_array()) {
+            for (const auto& c : args["palette"]) {
+                assets::ColorRgb8 rgb;
+                if (c.is_string() && assets::parsearColorHex(c.get<std::string>(), rgb)) {
+                    opts.paleta.push_back(rgb);
+                }
+            }
+        } else if (args.contains("palettePreset") && args["palettePreset"].is_string()) {
+            std::vector<std::string> hexes;
+            if (!assets::paletaPreset(args["palettePreset"].get<std::string>(), hexes)) {
+                std::cout << respuestaError("invalid_request", "Preset de paleta desconocido").dump(2) << "\n";
+                return 2;
+            }
+            for (const auto& hx : hexes) {
+                assets::ColorRgb8 rgb;
+                if (assets::parsearColorHex(hx, rgb)) opts.paleta.push_back(rgb);
+            }
+        }
+
+        const auto res = assets::cuantizarPixelArt(fs::path(inputStr), ruta, opts, error);
+        if (res.is_null()) {
+            std::cout << respuestaError("create_failed", error).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk(res).dump(2) << "\n";
+        return 0;
     }
 
     if (cmd == "image.info") {
@@ -504,8 +662,50 @@ void imprimirAyuda() {
               << "Uso:\n"
               << "  FunshiAssets help | --help\n"
               << "  FunshiAssets version | --version\n"
+              << "  FunshiAssets --register\n"
+              << "  FunshiAssets --serve-jsonl\n"
               << "  FunshiAssets --request < solicitud.json\n"
               << "  FunshiAssets --request-file solicitud.json\n";
+}
+
+int ejecutarServeJsonl() {
+    // Registro best-effort en <FUNSHI_HOME>/registry/assets.json salvo desactivacion explicita.
+    const char* noReg = std::getenv("FUNSHI_ASSETS_NO_REGISTER");
+    if (!noReg || std::string(noReg) != "1") {
+        std::string errReg;
+        assets::registrarAssetsEnEcosistema(assets::rutaEjecutableActual(), kVersion,
+                                            assets::resolverFunshiHome(), errReg);
+    }
+
+    std::string linea;
+    while (std::getline(std::cin, linea)) {
+        if (!linea.empty() && linea.back() == '\r') linea.pop_back();
+        const std::size_t primero = linea.find_first_not_of(" \t");
+        if (primero == std::string::npos) continue;
+
+        const auto solicitud = nlohmann::json::parse(linea, nullptr, false);
+        if (solicitud.is_discarded() || !solicitud.is_object()) {
+            std::cout << respuestaError("invalid_json", "No se pudo parsear el JSON de entrada").dump() << "\n"
+                      << std::flush;
+            continue;
+        }
+
+        // Capturar la salida de ejecutarSolicitud para emitir exactamente 1 linea JSON con 'id'.
+        std::ostringstream captura;
+        auto* prevBuf = std::cout.rdbuf(captura.rdbuf());
+        ejecutarSolicitud(solicitud);
+        std::cout.rdbuf(prevBuf);
+
+        auto resp = nlohmann::json::parse(captura.str(), nullptr, false);
+        if (resp.is_discarded() || !resp.is_object()) {
+            resp = respuestaError("internal_error", "Respuesta interna no valida");
+        }
+        if (solicitud.contains("id")) {
+            resp["id"] = solicitud["id"];
+        }
+        std::cout << resp.dump() << "\n" << std::flush;
+    }
+    return 0;
 }
 
 }  // namespace
@@ -523,6 +723,25 @@ int main(int argc, char** argv) {
     if (arg1 == "version" || arg1 == "--version") {
         std::cout << "FunshiAssets " << kVersion << "\n";
         return 0;
+    }
+    if (arg1 == "--register") {
+        std::string errReg;
+        const fs::path home = assets::resolverFunshiHome();
+        const fs::path exe = assets::rutaEjecutableActual();
+        if (!assets::registrarAssetsEnEcosistema(exe, kVersion, home, errReg)) {
+            std::cout << respuestaError("register_failed", errReg).dump(2) << "\n";
+            return 1;
+        }
+        std::cout << respuestaOk({{"registered", true},
+                                  {"registryFile", (home / "registry" / "assets.json").string()},
+                                  {"executable", exe.string()},
+                                  {"version", kVersion}})
+                         .dump(2)
+                  << "\n";
+        return 0;
+    }
+    if (arg1 == "--serve-jsonl") {
+        return ejecutarServeJsonl();
     }
 
     std::string contenido;
