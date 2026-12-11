@@ -105,5 +105,37 @@ if(FUNSHI_ASSETS_BUILD_TESTS)
             target_compile_options(funshi-assets-tests PRIVATE -Wall -Wextra)
         endif()
         add_test(NAME funshi-assets-tests COMMAND funshi-assets-tests)
+
+        # Puente IA: un worker falso en C++ (corre igual en Linux y Windows)
+        # hace de FunshiEngineAI --asset-worker. Con FUNSHI_ASSETS_ENABLE_AI=ON
+        # se lanza como proceso real; con OFF se prueba el mensaje de error.
+        add_executable(funshi-assets-fake-ai-worker tests/WorkerIaFalso.cpp)
+        target_include_directories(funshi-assets-fake-ai-worker PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/extern)
+        add_executable(funshi-assets-ia-tests tests/PruebasIa.cpp)
+        target_link_libraries(funshi-assets-ia-tests PRIVATE funshi_assets)
+        add_dependencies(funshi-assets-ia-tests funshi-assets-fake-ai-worker)
+        add_test(NAME funshi-assets-ia-tests
+                 COMMAND funshi-assets-ia-tests $<TARGET_FILE:funshi-assets-fake-ai-worker>)
+
+        # CLI de punta a punta: lanza el binario FunshiAssets por la shell.
+        if(TARGET FunshiAssets)
+            add_executable(funshi-assets-cli-tests tests/PruebasCli.cpp)
+            target_include_directories(funshi-assets-cli-tests PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}/extern)
+            add_dependencies(funshi-assets-cli-tests FunshiAssets)
+            add_test(NAME funshi-assets-cli-tests
+                     COMMAND funshi-assets-cli-tests $<TARGET_FILE:FunshiAssets>
+                             "${FunshiEngineAssets_VERSION}")
+        endif()
+
+        if(NOT MSVC)
+            foreach(_funshi_prueba funshi-assets-fake-ai-worker funshi-assets-ia-tests)
+                target_compile_options(${_funshi_prueba} PRIVATE -Wall -Wextra)
+            endforeach()
+            if(TARGET funshi-assets-cli-tests)
+                target_compile_options(funshi-assets-cli-tests PRIVATE -Wall -Wextra)
+            endif()
+        endif()
     endif()
 endif()
