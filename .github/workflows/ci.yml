@@ -1,0 +1,86 @@
+name: CI
+
+# Compila FunshiEngineAssets (biblioteca, CLI FunshiAssets y pruebas) y corre
+# todas las pruebas en Linux con GCC y en Windows con MSVC, con el puente IA
+# apagado (como lo usan el MCP y el motor) y encendido (como lo usa la CLI).
+# Ademas compila FunshiEngineMCP contra este checkout para enterarse antes de
+# que un cambio rompa a un consumidor.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.nombre }} - IA ${{ matrix.ia }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        nombre: [Linux x64 (GCC), Windows x64 (MSVC)]
+        ia: ['OFF', 'ON']
+        include:
+          - nombre: Linux x64 (GCC)
+            os: ubuntu-latest
+          - nombre: Windows x64 (MSVC)
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFUNSHI_ASSETS_ENABLE_AI=${{ matrix.ia }}
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Pruebas
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Version
+        shell: bash
+        run: |
+          if [ -f build/Release/FunshiAssets.exe ]; then build/Release/FunshiAssets.exe --version; else build/FunshiAssets --version; fi
+
+  # FunshiEngineMCP enlaza funshi_assets directamente (CLI y pruebas de Assets
+  # apagadas, runtime MSVC estatico). Se compila con este checkout en lugar del
+  # commit que fija y se corren sus pruebas. Sin correo SMTP: no hace falta
+  # libcurl y el job no depende de compilarla en Windows.
+  consumidor-mcp:
+    name: FunshiEngineMCP con este checkout (${{ matrix.nombre }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Linux
+            os: ubuntu-latest
+          - nombre: Windows
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: FunshiEngineAssets
+
+      - uses: actions/checkout@v4
+        with:
+          repository: FunshiEngine/FunshiEngineMCP
+          path: FunshiEngineMCP
+
+      - name: Configurar
+        run: >
+          cmake -S FunshiEngineMCP -B build-mcp
+          -DCMAKE_BUILD_TYPE=Release
+          -DFUNSHI_MCP_BUILD_TESTS=ON
+          -DFUNSHI_MCP_CORREO=OFF
+          -DFUNSHI_ASSETS_SOURCE_DIR=${{ github.workspace }}/FunshiEngineAssets
+
+      - name: Compilar
+        run: cmake --build build-mcp --config Release --parallel
+
+      - name: Pruebas
+        run: ctest --test-dir build-mcp -C Release --output-on-failure
