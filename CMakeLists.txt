@@ -88,6 +88,9 @@ endif()
 if(FUNSHI_ASSETS_BUILD_CLI)
     add_executable(FunshiAssets src/cli/main.cpp)
     target_link_libraries(FunshiAssets PRIVATE funshi_assets)
+    # Una sola fuente para la version: project(... VERSION) de arriba.
+    target_compile_definitions(FunshiAssets PRIVATE
+        FUNSHI_ASSETS_VERSION="${FunshiEngineAssets_VERSION}")
     if(NOT MSVC)
         target_compile_options(FunshiAssets PRIVATE -Wall -Wextra)
     endif()
