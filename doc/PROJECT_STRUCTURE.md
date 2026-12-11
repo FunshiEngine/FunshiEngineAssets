@@ -18,7 +18,10 @@ Se construye exclusivamente mediante [CMakeLists.txt](../CMakeLists.txt) y produ
 FunshiEngineAssets/
 ├── .github/
 │   ├── COMMIT_TEMPLATE.md            # Convención de mensajes de commit
-│   └── PULL_REQUEST_TEMPLATE.md      # Plantilla de pull requests
+│   ├── PULL_REQUEST_TEMPLATE.md      # Plantilla de pull requests
+│   └── workflows/
+│       ├── ci.yml                    # Linux/Windows, IA on/off y compilación del MCP
+│       └── release.yml               # Binarios de FunshiAssets al crear un tag v*
 ├── doc/
 │   ├── README.md                     # Índice de la documentación
 │   ├── ARQUITECTURA.md               # Capas, diseño interno y puntos de extensión
@@ -61,8 +64,13 @@ FunshiEngineAssets/
 │   └── cli/
 │       └── main.cpp                  # Punto de entrada del binario FunshiAssets
 ├── tests/
-│   └── AssetsTests.cpp               # Pruebas unitarias standalone de todos los módulos
-├── CMakeLists.txt                    # Configuración única de build
+│   ├── AssetsTests.cpp               # Pruebas unitarias standalone de todos los módulos
+│   ├── PruebasCli.cpp                # Pruebas de punta a punta del binario FunshiAssets
+│   ├── PruebasIa.cpp                 # Pruebas del puente hacia FunshiEngineAI
+│   ├── WorkerIaFalso.cpp             # Worker falso de FunshiEngineAI para PruebasIa
+│   └── Comun.h                       # Utilidades compartidas de las pruebas
+├── CHANGELOG.md                      # Cambios de cada versión (tags vX.Y.Z)
+├── CMakeLists.txt                    # Configuración única de build (y versión del proyecto)
 ├── LICENSE                           # Apache License 2.0
 ├── NOTICE                            # Aviso legal y resumen de terceros
 ├── THIRD_PARTY_NOTICES.md            # Detalle de licencias de miniz, nlohmann/json y stb_image
@@ -85,6 +93,8 @@ FunshiEngineAssets/
 | `src/ia/` | Futuro alojamiento de generadores asistidos por IA o herramientas pesadas (opcional vía `FUNSHI_ASSETS_ENABLE_AI`) | Por definir | Opcionales |
 | `src/cli/main.cpp` | Interfaz JSON standalone (`FunshiAssets`), validación de argumentos y códigos de salida | Todos los módulos públicos | `nlohmann/json` |
 | `tests/AssetsTests.cpp` | Verificación determinista en carpetas temporales de todos los generadores y del alias `funshi::recursos` | Todos los módulos públicos | `nlohmann/json` |
+| `tests/PruebasCli.cpp` | Lanza `FunshiAssets` como proceso y revisa contrato JSON, códigos de salida, `--serve-jsonl` y `--register` | Binario `FunshiAssets` | `nlohmann/json` |
+| `tests/PruebasIa.cpp` | Descubrimiento de `registry/ai.json` e invocación JSONL contra `WorkerIaFalso` | `ia`, `ecosistema` | `nlohmann/json` |
 
 ---
 
