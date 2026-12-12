@@ -4,6 +4,8 @@
   <strong>Librería y herramienta de generación de assets del ecosistema FunshiEngine</strong>
   <br/>
   Escrito en C++17 · Sin dependencias gráficas ni del motor · Librería estática + CLI JSON
+  <br/><br/>
+  <a href="https://github.com/FunshiEngine/FunshiEngineAssets/actions/workflows/ci.yml"><img src="https://github.com/FunshiEngine/FunshiEngineAssets/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
 </div>
 
 ---
@@ -81,7 +83,15 @@ echo '{"command":"pixel.render","args":{"output":"/tmp/espada.png","width":16,"h
 ctest --test-dir build --output-on-failure
 ```
 
-Ejecuta `funshi-assets-tests`, que valida generación e inspección de imágenes PNG, compatibilidad de namespace, texturas procedurales, paquetes PBR, skybox de 6 caras, mallas simples y multi-parte, síntesis WAV de efectos y secuenciador musical.
+Ejecuta tres suites:
+
+| Prueba | Qué valida |
+|---|---|
+| `funshi-assets-tests` | Generación e inspección de imágenes PNG, compatibilidad de namespace, texturas procedurales, paquetes PBR, skybox de 6 caras, mallas, audio, terrenos, pixel art y el registro `assets.json`. |
+| `funshi-assets-cli-tests` | El binario `FunshiAssets` de punta a punta: argumentos, contrato JSON y códigos de salida, `--serve-jsonl`, `overwrite` y `--register`. |
+| `funshi-assets-ia-tests` | El puente hacia FunshiEngineAI con un worker falso (`funshi-assets-fake-ai-worker`): descubrimiento de `registry/ai.json` y, con `-DFUNSHI_ASSETS_ENABLE_AI=ON`, la ida y vuelta JSONL con un proceso real. |
+
+El CI (`.github/workflows/ci.yml`) corre las tres en Linux (GCC) y Windows (MSVC), con el puente IA apagado y encendido, y compila `FunshiEngineMCP` contra el checkout para detectar cambios que rompan a un consumidor.
 
 ---
 
@@ -93,6 +103,12 @@ target_link_libraries(mi_target PRIVATE FunshiEngine::Assets)
 ```
 
 Si el repositorio padre ya define `funshi_miniz` o `funshi_engine` (como `FunshiEngineCLI` o `FunshiEngineOpenGL`), `CMakeLists.txt` detecta esos targets automáticamente para evitar símbolos duplicados de `miniz` y `stb_image`.
+
+---
+
+## Versiones
+
+La versión sale de `project(... VERSION)` en `CMakeLists.txt` (el CLI la toma de ahí). Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md). Al crear un tag `vX.Y.Z` sobre `main`, `.github/workflows/release.yml` comprueba que coincida con esa versión y publica `FunshiAssets` para Linux y Windows en la GitHub Release.
 
 ---
 

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -22,7 +23,11 @@ namespace {
 namespace fs = std::filesystem;
 namespace assets = funshi::assets;
 
-constexpr const char* kVersion = "0.2.0";
+// La version sale de project(... VERSION) en CMakeLists.txt.
+#ifndef FUNSHI_ASSETS_VERSION
+#error "FUNSHI_ASSETS_VERSION debe definirse desde CMake"
+#endif
+constexpr const char* kVersion = FUNSHI_ASSETS_VERSION;
 constexpr int kLadoMaximo = 2048;
 constexpr double kDuracionMaxima = 30.0;
 

@@ -506,31 +506,6 @@ void probarPixelArtYRegistro() {
                   j.value("tool", "") == "assets" && j.value("transport", "") == "jsonl-stdio",
               "registry/assets.json cumple el contrato FUNSHI_HOME v1");
     }
-
-    // 6. Descubrimiento de worker headless de FunshiEngineAI (`registry/ai.json`).
-    const fs::path fakeAi = tmp.ruta / "fake_ai_worker.sh";
-    {
-        std::ofstream f(fakeAi);
-        f << "#!/bin/sh\necho '{\"id\":1,\"ok\":true,\"result\":{\"worker\":\"FunshiEngineAI\",\"mode\":\"agent\"}}'\n";
-    }
-    {
-        std::ofstream f(fakeHome / "registry" / "ai.json");
-        nlohmann::json aiReg = {
-            {"schemaVersion", 1},
-            {"tool", "ai"},
-            {"version", "1.2.0"},
-            {"executable", fakeAi.string()},
-            {"command", fakeAi.string()},
-            {"args", {"--asset-worker"}},
-            {"transport", "jsonl-stdio"},
-            {"capabilities", {"pixel.agent", "pixel.diffusion", "pixel.hybrid"}},
-        };
-        f << aiReg.dump(2);
-    }
-    assets::RegistroWorkerAi worker;
-    check(assets::descubrirWorkerAi(fakeHome, worker, error) &&
-              worker.transport == "jsonl-stdio" && worker.capabilities.size() == 3,
-          "descubrirWorkerAi lee registry/ai.json con --asset-worker y capabilities");
 }
 
 }  // namespace

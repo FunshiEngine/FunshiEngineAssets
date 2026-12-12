@@ -1,0 +1,115 @@
+name: Release FunshiEngineAssets
+
+# Empaqueta el CLI standalone `FunshiAssets` para Linux y Windows y lo publica
+# en la GitHub Release del tag:
+#   - FunshiEngineAssets-linux-x64.tar.gz  -> FunshiEngineAssets/FunshiAssets
+#   - FunshiEngineAssets-windows-x64.zip   -> FunshiEngineAssets/FunshiAssets.exe
+# El tag tiene que coincidir con project(... VERSION) de CMakeLists.txt.
+#
+# Uso: git tag v0.2.0 && git push --tags   (o Run workflow para probar sin publicar).
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar, compilar y probar
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+          ctest --test-dir build --output-on-failure
+
+      - name: Verificar que el tag coincida con la version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(build/FunshiAssets --version | awk '{print $2}')"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "El tag ${GITHUB_REF_NAME} no coincide con la version de CMake (${version})."
+            exit 1
+          fi
+
+      - name: Empaquetar tar.gz
+        run: |
+          mkdir -p dist/FunshiEngineAssets
+          cp build/FunshiAssets dist/FunshiEngineAssets/FunshiAssets
+          chmod +x dist/FunshiEngineAssets/FunshiAssets
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md dist/FunshiEngineAssets/
+          tar -czf FunshiEngineAssets-linux-x64.tar.gz -C dist FunshiEngineAssets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-linux
+          path: FunshiEngineAssets-linux-x64.tar.gz
+
+  build-windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Runtime MSVC estatico: FunshiAssets.exe corre sin instalar el
+      # redistribuible de Visual C++, igual que FunshiMCP.exe.
+      - name: Configurar, compilar y probar
+        shell: pwsh
+        run: |
+          cmake -S . -B build -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Empaquetar zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/FunshiEngineAssets | Out-Null
+          Copy-Item build/Release/FunshiAssets.exe dist/FunshiEngineAssets/FunshiAssets.exe
+          Copy-Item LICENSE, NOTICE, THIRD_PARTY_NOTICES.md dist/FunshiEngineAssets/
+          Compress-Archive -Path dist/FunshiEngineAssets -DestinationPath FunshiEngineAssets-windows-x64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-windows
+          path: FunshiEngineAssets-windows-x64.zip
+
+  publish-release:
+    name: Publicar GitHub Release
+    needs: [build-linux, build-windows]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      # Las notas salen de la seccion del tag en CHANGELOG.md.
+      - name: Notas de la version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { dentro = 1; next }
+            dentro && /^## \[/ { exit }
+            dentro { print }
+          ' CHANGELOG.md > notas.md
+          test -s notas.md || echo "FunshiEngineAssets ${GITHUB_REF_NAME}" > notas.md
+
+      - name: Publicar artefactos
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: notas.md
+          files: |
+            release/FunshiEngineAssets-linux-x64.tar.gz
+            release/FunshiEngineAssets-windows-x64.zip
