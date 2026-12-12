@@ -9,6 +9,8 @@
 //   garbage -> una linea que no es JSON
 //   silent  -> no responde nada
 //   otro    -> eco: {"ok":true,"result":{"command","args","argv"}}
+// Con el argumento --cerrar-sin-leer termina enseguida sin leer stdin, como un
+// worker que se cae al arrancar.
 // Es un ejecutable C++ (no un script) para que corra igual en Linux y Windows.
 #include <nlohmann/json.hpp>
 
@@ -16,6 +18,10 @@
 #include <string>
 
 int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--cerrar-sin-leer") return 0;
+    }
+
     std::string linea;
     std::getline(std::cin, linea);
     if (!linea.empty() && linea.back() == '\r') linea.pop_back();
