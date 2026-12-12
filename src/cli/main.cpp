@@ -11,12 +11,18 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 
@@ -674,6 +680,15 @@ void imprimirAyuda() {
 }
 
 int ejecutarServeJsonl() {
+#ifdef _WIN32
+    // JSONL usa \n como fin de linea. En modo texto, Windows convierte cada \n
+    // de stdout en \r\n; en binario sale tal cual. stdin tambien pasa a
+    // binario: las lineas con \r\n se siguen aceptando porque abajo se quita
+    // el \r final.
+    std::fflush(stdout);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
     // Registro best-effort en <FUNSHI_HOME>/registry/assets.json salvo desactivacion explicita.
     const char* noReg = std::getenv("FUNSHI_ASSETS_NO_REGISTER");
     if (!noReg || std::string(noReg) != "1") {
