@@ -15,7 +15,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <cerrno>
 #include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -23,6 +26,68 @@
 namespace funshi::assets {
 
 namespace fs = std::filesystem;
+
+#if defined(FUNSHI_ASSETS_WITH_AI) && !defined(_WIN32)
+namespace {
+
+// Escribir en un pipe cuyo lector ya cerro manda SIGPIPE, y por defecto esa
+// senal mata al proceso que llama (FunshiAssets, la CLI o el motor). Mientras
+// dura la escritura se bloquea SIGPIPE en este hilo para recibir EPIPE en su
+// lugar, se descarta la senal que haya quedado pendiente por esa escritura y
+// se restaura la mascara. No se toca la disposicion global de la senal, asi
+// que el resto del programa no nota el cambio.
+class SigpipeBloqueada {
+public:
+    SigpipeBloqueada() {
+        sigemptyset(&sigpipe_);
+        sigaddset(&sigpipe_, SIGPIPE);
+        sigset_t pendientes;
+        sigemptyset(&pendientes);
+        sigpending(&pendientes);
+        pendienteAntes_ = sigismember(&pendientes, SIGPIPE) == 1;
+        pthread_sigmask(SIG_BLOCK, &sigpipe_, &mascaraPrevia_);
+    }
+
+    ~SigpipeBloqueada() {
+        if (!pendienteAntes_) {
+            sigset_t pendientes;
+            sigemptyset(&pendientes);
+            sigpending(&pendientes);
+            if (sigismember(&pendientes, SIGPIPE) == 1) {
+                int senal = 0;
+                sigwait(&sigpipe_, &senal);
+            }
+        }
+        pthread_sigmask(SIG_SETMASK, &mascaraPrevia_, nullptr);
+    }
+
+    SigpipeBloqueada(const SigpipeBloqueada&) = delete;
+    SigpipeBloqueada& operator=(const SigpipeBloqueada&) = delete;
+
+private:
+    sigset_t sigpipe_{};
+    sigset_t mascaraPrevia_{};
+    bool pendienteAntes_ = false;
+};
+
+// Escribe todo el buffer. Devuelve false si el worker cerro su entrada (EPIPE)
+// o si la escritura falla por otro motivo.
+bool escribirTodo(int fd, const std::string& datos) {
+    SigpipeBloqueada bloqueo;
+    std::size_t enviado = 0;
+    while (enviado < datos.size()) {
+        const ssize_t n = write(fd, datos.data() + enviado, datos.size() - enviado);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        enviado += static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+}  // namespace
+#endif
 
 bool soporteIaHabilitado() {
 #ifdef FUNSHI_ASSETS_WITH_AI
@@ -136,7 +201,9 @@ nlohmann::json invocarWorkerAiJsonl(const RegistroWorkerAi& worker,
     CloseHandle(pi.hThread);
 
     DWORD written = 0;
-    WriteFile(inW, reqLine.data(), static_cast<DWORD>(reqLine.size()), &written, nullptr);
+    const bool pedidoEnviado =
+        WriteFile(inW, reqLine.data(), static_cast<DWORD>(reqLine.size()), &written, nullptr) &&
+        written == reqLine.size();
     CloseHandle(inW);
 
     char ch = 0;
@@ -177,8 +244,7 @@ nlohmann::json invocarWorkerAiJsonl(const RegistroWorkerAi& worker,
     }
     close(inPipe[0]);
     close(outPipe[1]);
-    const ssize_t ignored = write(inPipe[1], reqLine.data(), reqLine.size());
-    (void)ignored;
+    const bool pedidoEnviado = escribirTodo(inPipe[1], reqLine);
     close(inPipe[1]);
 
     FILE* outFile = fdopen(outPipe[0], "r");
@@ -201,7 +267,9 @@ nlohmann::json invocarWorkerAiJsonl(const RegistroWorkerAi& worker,
 #endif
 
     if (respLine.empty()) {
-        error = "FunshiEngineAI --asset-worker no devolvio respuesta JSONL.";
+        error = pedidoEnviado
+                    ? "FunshiEngineAI --asset-worker no devolvio respuesta JSONL."
+                    : "FunshiEngineAI --asset-worker se cerro o cerro la entrada antes de leer la solicitud.";
         return nullptr;
     }
     const auto parsed = nlohmann::json::parse(respLine, nullptr, false);
