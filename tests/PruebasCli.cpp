@@ -74,7 +74,7 @@ std::vector<std::string> lineas(const std::string& texto) {
     std::istringstream in(texto);
     std::string l;
     while (std::getline(in, l)) {
-        // En Windows stdout esta en modo texto y cada linea termina en \r\n.
+        // La salida de --request en Windows sale en modo texto (\r\n).
         if (!l.empty() && l.back() == '\r') l.pop_back();
         if (!l.empty()) res.push_back(l);
     }
@@ -201,6 +201,10 @@ void probarServeJsonl(Cli& cli) {
                                 R"({"command":"help"})" + "\n";
     const auto r = cli.correr("--serve-jsonl", &entrada);
     check(r.codigo == 0, "--serve-jsonl termina con 0 al cerrarse stdin");
+    // JSONL: cada respuesta termina en \n, tambien en Windows, donde stdout en
+    // modo texto la convertia en \r\n.
+    check(r.salida.find('\r') == std::string::npos && !r.salida.empty() && r.salida.back() == '\n',
+          "--serve-jsonl termina cada linea con \\n y sin \\r");
 
     std::vector<nlohmann::json> respuestas;
     bool todasJson = true;

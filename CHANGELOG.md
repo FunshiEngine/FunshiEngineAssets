@@ -4,6 +4,13 @@ Todos los cambios relevantes de `FunshiEngineAssets` se registran en este archiv
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [SemVer](https://semver.org/lang/es/).
 La versión sale de `project(... VERSION)` en `CMakeLists.txt`, y el tag `vX.Y.Z` tiene que coincidir con ella.
 
+## [Sin publicar]
+
+### Corregido
+
+- Puente IA en Linux: si el worker de FunshiEngineAI se cerraba antes de leer la solicitud, la escritura en el pipe mandaba SIGPIPE y mataba al proceso que llama (FunshiAssets, la CLI o el motor). Ahora `invocarWorkerAiJsonl` devuelve un error que lo explica.
+- `--serve-jsonl` en Windows terminaba cada línea con `\r\n` porque stdout estaba en modo texto. Ahora escribe `\n`, igual que en Linux.
+
 ## [0.2.0] - Sin publicar
 
 Primera versión con tag. Reúne todo lo integrado en `main` hasta ahora.

@@ -16,6 +16,11 @@
 
 #include <string>
 
+#ifndef _WIN32
+#include <pthread.h>
+#include <signal.h>
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -147,6 +152,35 @@ void probarInvocacion(const fs::path& worker) {
 
     res = assets::invocarWorkerAiJsonl(reg, "silent", nlohmann::json::object(), error);
     check(res.is_null() && contiene(error, "no devolvio"), "un worker que no responde se reporta como error");
+
+    // Un worker que se cierra sin leer la solicitud. La solicitud es mas
+    // grande que el buffer del pipe, asi la escritura siempre encuentra el
+    // pipe cerrado. En Linux eso mandaba SIGPIPE y mataba al proceso que
+    // llama (este mismo ejecutable) en lugar de devolver un error.
+    const nlohmann::json pedidoGrande = {{"relleno", std::string(1 << 20, 'x')}};
+    assets::RegistroWorkerAi cerrado = reg;
+    cerrado.args = {"--cerrar-sin-leer"};
+    res = assets::invocarWorkerAiJsonl(cerrado, "pixel.generate_agent", pedidoGrande, error);
+    check(res.is_null() && contiene(error, "cerro la entrada"),
+          "un worker que se cierra sin leer la solicitud se reporta como error");
+
+    // Lo mismo cuando el ejecutable no se puede lanzar.
+    assets::RegistroWorkerAi inexistente = reg;
+    inexistente.command = (tmp.ruta / "no-existe-el-worker").string();
+    res = assets::invocarWorkerAiJsonl(inexistente, "pixel.generate_agent", pedidoGrande, error);
+    check(res.is_null() && !error.empty(), "un worker que no se puede lanzar se reporta como error");
+
+#ifndef _WIN32
+    // El puente no deja SIGPIPE bloqueada ni pendiente en el hilo que llama.
+    sigset_t mascara;
+    sigemptyset(&mascara);
+    pthread_sigmask(SIG_BLOCK, nullptr, &mascara);
+    sigset_t pendientes;
+    sigemptyset(&pendientes);
+    sigpending(&pendientes);
+    check(!sigismember(&mascara, SIGPIPE) && !sigismember(&pendientes, SIGPIPE),
+          "despues de un pipe cerrado SIGPIPE queda como estaba en el hilo que llama");
+#endif
 }
 
 void probarGeneracion(const fs::path& worker) {
