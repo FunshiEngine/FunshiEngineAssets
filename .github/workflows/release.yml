@@ -22,7 +22,7 @@ jobs:
     name: Linux x64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configurar, compilar y probar
         run: |
@@ -47,7 +47,7 @@ jobs:
           cp LICENSE NOTICE THIRD_PARTY_NOTICES.md dist/FunshiEngineAssets/
           tar -czf FunshiEngineAssets-linux-x64.tar.gz -C dist FunshiEngineAssets
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: assets-linux
           path: FunshiEngineAssets-linux-x64.tar.gz
@@ -56,7 +56,7 @@ jobs:
     name: Windows x64
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Runtime MSVC estatico: FunshiAssets.exe corre sin instalar el
       # redistribuible de Visual C++, igual que FunshiMCP.exe.
@@ -75,7 +75,7 @@ jobs:
           Copy-Item LICENSE, NOTICE, THIRD_PARTY_NOTICES.md dist/FunshiEngineAssets/
           Compress-Archive -Path dist/FunshiEngineAssets -DestinationPath FunshiEngineAssets-windows-x64.zip -Force
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: assets-windows
           path: FunshiEngineAssets-windows-x64.zip
@@ -88,9 +88,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
