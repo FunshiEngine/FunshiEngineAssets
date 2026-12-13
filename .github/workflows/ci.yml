@@ -30,7 +30,7 @@ jobs:
           - nombre: Windows x64 (MSVC)
             os: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configurar
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFUNSHI_ASSETS_ENABLE_AI=${{ matrix.ia }}
@@ -62,11 +62,11 @@ jobs:
           - nombre: Windows
             os: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: FunshiEngineAssets
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: FunshiEngine/FunshiEngineMCP
           path: FunshiEngineMCP
