@@ -6,12 +6,14 @@ La versión sale de `project(... VERSION)` en `CMakeLists.txt`, y el tag `vX.Y.Z
 
 ## [Sin publicar]
 
+## [0.2.1] - 2026-12-23
+
 ### Corregido
 
 - Puente IA en Linux: si el worker de FunshiEngineAI se cerraba antes de leer la solicitud, la escritura en el pipe mandaba SIGPIPE y mataba al proceso que llama (FunshiAssets, la CLI o el motor). Ahora `invocarWorkerAiJsonl` devuelve un error que lo explica.
 - `--serve-jsonl` en Windows terminaba cada línea con `\r\n` porque stdout estaba en modo texto. Ahora escribe `\n`, igual que en Linux.
 
-## [0.2.0] - Sin publicar
+## [0.2.0] - 2026-12-12
 
 Primera versión con tag. Reúne todo lo integrado en `main` hasta ahora.
 
